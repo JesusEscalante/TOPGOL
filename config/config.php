@@ -79,6 +79,10 @@ define('LOGIN_BLOQUEO_MINUTOS', 5);
 define('LOGIN_MAX_INTENTOS_IP', 20);
 define('LOGIN_VENTANA_IP_MINUTOS', 15);
 
+// RF21: días que se conservan los registros de auditoría. Solo se borran con el script
+// scripts/purgar_auditoria.php (por consola / tarea programada), nunca desde la web.
+define('AUDITORIA_RETENCION_DIAS', 365);
+
 // Tiempo de expiración del enlace de recuperación de contraseña por correo (minutos).
 define('PASSWORD_RESET_EXPIRA_MINUTOS', 30);
 // RF19: límites de pedidos de recuperación (frenan el abuso del envío de correos).

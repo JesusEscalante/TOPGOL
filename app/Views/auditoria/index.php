@@ -226,6 +226,18 @@ $urlExportar = url('/admin/auditoria/exportar') . ($queryExport !== '' ? '?' . $
                             </td>
                             <td style="max-width:340px;">
                                 <?= htmlspecialchars((string)$r['descripcion']) ?>
+                                <?php
+                                    // RF21: si el registro trae "antes → después", se muestra aquí mismo
+                                    $datosFila = json_decode((string)($r['datos_json'] ?? ''), true);
+                                    $cambiosFila = is_array($datosFila) && isset($datosFila['cambios']) && is_array($datosFila['cambios']) ? $datosFila['cambios'] : [];
+                                ?>
+                                <?php foreach ($cambiosFila as $campoC => $valC): ?>
+                                    <div class="small mt-1" style="color:#475569;">
+                                        <strong><?= htmlspecialchars((string)$campoC) ?>:</strong>
+                                        <span style="text-decoration:line-through;color:#b91c1c;"><?= htmlspecialchars(is_scalar($valC['antes'] ?? null) ? (string)$valC['antes'] : '—') ?></span>
+                                        → <span style="color:#166534;font-weight:700;"><?= htmlspecialchars(is_scalar($valC['despues'] ?? null) ? (string)$valC['despues'] : '—') ?></span>
+                                    </div>
+                                <?php endforeach; ?>
                             </td>
                             <td>
                                 <code class="small text-secondary"><?= htmlspecialchars((string)($r['ip_address'] ?: '127.0.0.1')) ?></code>
@@ -248,6 +260,24 @@ $urlExportar = url('/admin/auditoria/exportar') . ($queryExport !== '' ? '?' . $
             </tbody>
         </table>
     </div>
+    <?php
+        $paginaA = (int)($pagina ?? 1);
+        $totalPaginasA = (int)($totalPaginas ?? 1);
+        $qsA = http_build_query(array_filter($filtros ?? [], static fn($v) => $v !== '' && $v !== 0 && $v !== null));
+        $urlPaginaA = static fn(int $n): string => url('/admin/auditoria?' . ltrim($qsA . '&pagina=' . $n, '&'));
+    ?>
+    <?php if ($totalPaginasA > 1): ?>
+        <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="Páginas de la bitácora" style="font-size:.85rem;color:#64748b;">
+            <span>Página <?= $paginaA ?> de <?= $totalPaginasA ?> · <?= (int)($totalRegistros ?? 0) ?> registros</span>
+            <div class="d-flex flex-wrap gap-1">
+                <?php if ($paginaA > 1): ?><a class="btn btn-sm btn-outline-secondary" href="<?= $urlPaginaA($paginaA - 1) ?>"><i class="bi bi-chevron-left"></i></a><?php endif; ?>
+                <?php for ($nA = max(1, $paginaA - 2); $nA <= min($totalPaginasA, $paginaA + 2); $nA++): ?>
+                    <a class="btn btn-sm <?= $nA === $paginaA ? 'btn-success' : 'btn-outline-secondary' ?>" href="<?= $urlPaginaA($nA) ?>"><?= $nA ?></a>
+                <?php endfor; ?>
+                <?php if ($paginaA < $totalPaginasA): ?><a class="btn btn-sm btn-outline-secondary" href="<?= $urlPaginaA($paginaA + 1) ?>"><i class="bi bi-chevron-right"></i></a><?php endif; ?>
+            </div>
+        </nav>
+    <?php endif; ?>
 </div>
 
 <script>

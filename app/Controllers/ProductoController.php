@@ -139,7 +139,11 @@ class ProductoController extends Controller {
         $adminId = $admin ? (int)$admin['id'] : null;
 
         $modelo = new Producto();
+        $antes = $modelo->obtenerPorId($idProducto) ?? [];
         if ($modelo->actualizar($idProducto, $datos, $adminId)) {
+            // RF21: lo que realmente quedó guardado (el estado puede cambiar solo al llegar el stock a 0)
+            $despues = $modelo->obtenerPorId($idProducto) ?? [];
+            $datos['cambios'] = cambiosAuditoria($antes, $despues, ['nombre', 'precio', 'costo', 'stock', 'stock_minimo', 'estado', 'unidad', 'categoria_id']);
             auditar('productos', 'actualizar', "Actualizó el producto '{$datos['nombre']}' (#{$idProducto})", 'producto', $idProducto, $datos);
             sessionFlash('success', "Producto '{$datos['nombre']}' actualizado.", 'success');
         } else {
@@ -165,6 +169,7 @@ class ProductoController extends Controller {
         $adminId = $admin ? (int)$admin['id'] : null;
 
         $modelo = new Producto();
+        $stockAntes = (int)(($modelo->obtenerPorId($idProducto) ?? [])['stock'] ?? 0);
         $res = $modelo->ajustarStock($idProducto, $tipo, $cantidad, $adminId, $motivo);
 
         if ($res['ok']) {
@@ -174,7 +179,8 @@ class ProductoController extends Controller {
                 "Ajustó stock ({$tipo}: {$cantidad}) del producto #{$idProducto}. Motivo: {$motivo}",
                 'producto',
                 $idProducto,
-                ['tipo' => $tipo, 'cantidad' => $cantidad, 'motivo' => $motivo, 'stock_nuevo' => $res['stock_nuevo'] ?? null]
+                ['tipo' => $tipo, 'cantidad' => $cantidad, 'motivo' => $motivo, 'stock_nuevo' => $res['stock_nuevo'] ?? null,
+                 'cambios' => ['stock' => ['antes' => $stockAntes, 'despues' => $res['stock_nuevo'] ?? null]]] // RF21
             );
         }
 

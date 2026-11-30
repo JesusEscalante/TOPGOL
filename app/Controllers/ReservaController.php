@@ -1408,6 +1408,7 @@ class ReservaController extends Controller {
 
         $modeloReserva = new Reserva();
         $grupo = $_POST['evento_grupo'] ?? null;
+        $estadoAntes = (string)(($modeloReserva->obtenerPorId($idReserva) ?? [])['estado'] ?? ''); // RF21
         if (!empty($grupo)) {
             $okEstado = $modeloReserva->actualizarEstadoGrupo($grupo, $nuevoEstado);
         } else {
@@ -1431,7 +1432,8 @@ class ReservaController extends Controller {
                 "Actualizó el estado de " . (!empty($grupo) ? "evento {$grupo}" : "reserva #{$idReserva}") . " a '{$nuevoEstado}'" . ($motivoCancelacion !== '' ? " (Motivo: {$motivoCancelacion})" : ''),
                 !empty($grupo) ? 'evento' : 'reserva',
                 !empty($grupo) ? (string)$grupo : $idReserva,
-                ['estado' => $nuevoEstado, 'motivo' => $motivoCancelacion]
+                ['estado' => $nuevoEstado, 'motivo' => $motivoCancelacion,
+                 'cambios' => ['estado' => ['antes' => $estadoAntes, 'despues' => $nuevoEstado]]] // RF21
             );
             $resumenEstado = $modeloReserva->obtenerResumenNotificacion($idReserva, !empty($grupo) ? (string)$grupo : null);
             if ($resumenEstado !== null) {

@@ -288,6 +288,7 @@ class PagoController extends Controller {
         $grupo = trim((string)($_POST['evento_grupo'] ?? ''));
 
         $modeloReserva = new Reserva();
+        $antesPago = $modeloReserva->obtenerPorId($idReserva) ?? []; // RF21
 
         if (!empty($grupo)) {
             $ok = $modeloReserva->actualizarEstadoPagoGrupo($grupo, 'verificado', $adminId);
@@ -317,7 +318,8 @@ class PagoController extends Controller {
                 "Verificó comprobante de pago para " . ($grupo !== '' ? "evento {$grupo}" : "reserva #{$idReserva}"),
                 $grupo !== '' ? 'evento' : 'reserva',
                 $grupo !== '' ? $grupo : $idReserva,
-                ['horario_tomado' => $horarioTomado]
+                ['horario_tomado' => $horarioTomado,
+                 'cambios' => cambiosAuditoria($antesPago, $modeloReserva->obtenerPorId($idReserva) ?? [], ['pago_estado', 'estado'])] // RF21
             );
         }
 
@@ -363,6 +365,7 @@ class PagoController extends Controller {
         }
 
         $modeloReserva = new Reserva();
+        $antesPago = $modeloReserva->obtenerPorId($idReserva) ?? []; // RF21
 
         if (!empty($grupo)) {
             $ok = $modeloReserva->actualizarEstadoPagoGrupo($grupo, 'rechazado', $adminId);
@@ -387,7 +390,8 @@ class PagoController extends Controller {
                 "Rechazó comprobante y canceló " . ($grupo !== '' ? "evento {$grupo}" : "reserva #{$idReserva}") . ". Motivo: {$motivo}",
                 $grupo !== '' ? 'evento' : 'reserva',
                 $grupo !== '' ? $grupo : $idReserva,
-                ['motivo' => $motivo]
+                ['motivo' => $motivo,
+                 'cambios' => cambiosAuditoria($antesPago, $modeloReserva->obtenerPorId($idReserva) ?? [], ['pago_estado', 'estado'])] // RF21
             );
         }
 

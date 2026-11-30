@@ -919,6 +919,31 @@ function csvFilaSegura(array $fila): array {
 }
 
 /**
+ * RF21: arma el detalle "antes → después" de una edición para la bitácora de auditoría.
+ * Solo incluye los campos que realmente cambiaron (los números se comparan como números: 5 = 5.00).
+ *
+ * @param array<string, mixed> $antes
+ * @param array<string, mixed> $despues
+ * @param array<int, string>   $campos
+ * @return array<string, array{antes: mixed, despues: mixed}>
+ */
+function cambiosAuditoria(array $antes, array $despues, array $campos): array {
+    $cambios = [];
+    foreach ($campos as $campo) {
+        if (!array_key_exists($campo, $despues)) {
+            continue;
+        }
+        $a = $antes[$campo] ?? null;
+        $d = $despues[$campo];
+        $iguales = (is_numeric($a) && is_numeric($d)) ? abs((float)$a - (float)$d) < 0.0001 : (string)$a === (string)$d;
+        if (!$iguales) {
+            $cambios[$campo] = ['antes' => $a, 'despues' => $d];
+        }
+    }
+    return $cambios;
+}
+
+/**
  * Registra una operación sensible en la bitácora de auditoría administrativa (RF32).
  *
  * @param string $modulo Módulo funcional ('reservas', 'pagos', 'canchas', 'productos', 'inventario', 'categorias', 'ventas', 'espacios', 'auth')
