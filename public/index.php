@@ -137,6 +137,10 @@ $router->get('/admin/usuarios', 'UsuarioController@index', ['admin']);
 $router->post('/admin/usuarios/estado/{id}', 'UsuarioController@cambiarEstado', ['admin']);
 $router->get('/admin/auditoria', 'AuditoriaController@index', ['admin']);
 $router->get('/admin/auditoria/exportar', 'AuditoriaController@exportar', ['admin']);
+// RF20: bitácora de correos enviados al cliente y reintentos
+$router->get('/admin/correos', 'CorreoController@index', ['admin']);
+$router->post('/admin/correos/reintentar-fallidos', 'CorreoController@reintentarFallidos', ['admin']);
+$router->post('/admin/correos/reintentar/{id}', 'CorreoController@reintentar', ['admin']);
 $router->get('/admin/reportes', 'ReporteController@index', ['admin']);
 $router->get('/admin/reportes/exportar', 'ReporteController@exportar', ['admin']);
 

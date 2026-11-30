@@ -21,6 +21,10 @@ class Mailer
     private string $encryption;
     private string $fromAddress;
     private string $fromName;
+    /** RF20: motivo del último fallo de envío (se guarda en la bitácora) */
+    private string $ultimoError = '';
+    /** RF20: false para correos con enlaces de un solo uso (no se guarda su contenido ni se reintentan) */
+    private bool $guardarCuerpo = true;
 
     public function __construct()
     {
@@ -131,7 +135,13 @@ HTML;
             . "{$resetUrl}\n\n"
             . "Si no solicitaste este cambio, ignora este mensaje.\n";
 
-        return $this->send($toEmail, $toName, $subject, $htmlBody, $textBody);
+        // RF20: el enlace es de un solo uso; en la bitácora solo queda el resultado, no el contenido
+        $this->guardarCuerpo = false;
+        try {
+            return $this->send($toEmail, $toName, $subject, $htmlBody, $textBody);
+        } finally {
+            $this->guardarCuerpo = true;
+        }
     }
 
     /**
@@ -686,13 +696,12 @@ HTML;
      */
     public function send(string $toEmail, string $toName, string $subject, string $htmlBody, string $textBody = ''): bool
     {
-        $sent = false;
+        $this->ultimoError = '';
+        $intentado = $this->puedeEnviar();
+        $sent = $intentado ? $this->intentarEnvio($toEmail, $toName, $subject, $htmlBody, $textBody) : false;
 
-        if ($this->driver === 'smtp' && $this->isSmtpConfigured()) {
-            $sent = $this->sendViaSmtp($toEmail, $toName, $subject, $htmlBody, $textBody);
-        } elseif ($this->driver === 'mail') {
-            $sent = $this->sendViaPhpMail($toEmail, $subject, $htmlBody);
-        }
+        // RF20: dejar constancia del resultado en la bitácora (nunca interrumpe el envío)
+        $this->registrarEnBitacora($toEmail, $toName, $subject, $htmlBody, $textBody, $intentado, $sent);
 
         // Registrar siempre en el log de desarrollo o como respaldo si no hay servidor SMTP activo
         $isDev = defined('APP_ENV') && APP_ENV === 'development';
@@ -704,6 +713,93 @@ HTML;
         }
 
         return $sent;
+    }
+
+    /**
+     * ¿Hay un medio real de envío configurado (SMTP con datos o mail())?
+     */
+    private function puedeEnviar(): bool
+    {
+        return ($this->driver === 'smtp' && $this->isSmtpConfigured()) || $this->driver === 'mail';
+    }
+
+    /**
+     * Un intento de envío real (SMTP o mail()). Deja el motivo del fallo en $ultimoError.
+     */
+    private function intentarEnvio(string $toEmail, string $toName, string $subject, string $htmlBody, string $textBody): bool
+    {
+        if ($this->driver === 'smtp' && $this->isSmtpConfigured()) {
+            return $this->sendViaSmtp($toEmail, $toName, $subject, $htmlBody, $textBody);
+        }
+        if ($this->driver === 'mail') {
+            $ok = $this->sendViaPhpMail($toEmail, $subject, $htmlBody);
+            if (!$ok) {
+                $this->ultimoError = 'La función mail() de PHP no pudo enviar el correo.';
+            }
+            return $ok;
+        }
+        $this->ultimoError = 'No hay servidor de correo configurado.';
+        return false;
+    }
+
+    /**
+     * RF20: guarda el envío en la tabla correos_envios (si existe). Cualquier error aquí se ignora.
+     */
+    private function registrarEnBitacora(string $toEmail, string $toName, string $subject, string $htmlBody, string $textBody, bool $intentado, bool $sent): void
+    {
+        try {
+            $bitacora = new \App\Models\CorreoEnvio();
+            if (!$bitacora->soportado()) {
+                return;
+            }
+            $bitacora->registrar([
+                'destinatario' => $toEmail,
+                'nombre'       => $toName,
+                'asunto'       => $subject,
+                'html'         => $this->guardarCuerpo ? $htmlBody : null,
+                'texto'        => $this->guardarCuerpo ? $textBody : null,
+                'estado'       => $sent ? 'enviado' : ($intentado ? 'fallido' : 'registrado'),
+                'reintentable' => $this->guardarCuerpo,
+                'error'        => $sent ? '' : ($intentado ? ($this->ultimoError !== '' ? $this->ultimoError : 'Error desconocido al enviar.') : ''),
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[TOP GOL][Mailer] No se pudo registrar en la bitácora de correos: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * RF20: reintenta un correo guardado en la bitácora (sin repetir la acción que lo originó).
+     *
+     * @return array{ok: bool, error: string}
+     */
+    public function reintentar(int $id): array
+    {
+        $bitacora = new \App\Models\CorreoEnvio();
+        if (!$bitacora->soportado()) {
+            return ['ok' => false, 'error' => 'Falta la migración 026_correos_envios.sql.'];
+        }
+        $correo = $bitacora->obtenerPorId($id);
+        if (!$correo) {
+            return ['ok' => false, 'error' => 'El correo no existe.'];
+        }
+        if ($correo['estado'] === 'enviado') {
+            return ['ok' => false, 'error' => 'Ese correo ya fue enviado.'];
+        }
+        if ((int)$correo['reintentable'] !== 1 || $correo['html'] === null) {
+            return ['ok' => false, 'error' => 'Este correo no se puede reintentar (su contenido no se guarda).'];
+        }
+        if ((int)$correo['intentos'] >= \App\Models\CorreoEnvio::MAX_INTENTOS) {
+            return ['ok' => false, 'error' => 'Se alcanzó el máximo de ' . \App\Models\CorreoEnvio::MAX_INTENTOS . ' intentos.'];
+        }
+        if (!$this->puedeEnviar()) {
+            return ['ok' => false, 'error' => 'No hay servidor de correo configurado: no se puede reintentar.'];
+        }
+
+        $this->ultimoError = '';
+        $ok = $this->intentarEnvio((string)$correo['destinatario'], (string)$correo['nombre'], (string)$correo['asunto'], (string)$correo['html'], (string)($correo['texto'] ?? ''));
+        $error = $ok ? '' : ($this->ultimoError !== '' ? $this->ultimoError : 'Error desconocido al enviar.');
+        $bitacora->actualizarResultado($id, $ok, $error);
+        return ['ok' => $ok, 'error' => $error];
     }
 
     /**
@@ -743,6 +839,7 @@ HTML;
 
             if (!is_resource($socket)) {
                 error_log("[TOP GOL][Mailer] No se pudo conectar a {$remoteHost}:{$this->port} ({$errno}: {$errstr})");
+                $this->ultimoError = "No se pudo conectar al servidor de correo {$this->host}:{$this->port} ({$errstr})";
                 return false;
             }
 
@@ -769,6 +866,7 @@ HTML;
                 $cryptoOk = @stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
                 if (!$cryptoOk) {
                     error_log('[TOP GOL][Mailer] Falló la negociación STARTTLS.');
+                    $this->ultimoError = 'Falló la negociación STARTTLS con el servidor de correo.';
                     fclose($socket);
                     return false;
                 }
@@ -793,6 +891,7 @@ HTML;
                 $this->sendSmtpCommand($socket, base64_encode($this->password));
                 if (!$this->expectSmtpCode($socket, [235])) {
                     error_log('[TOP GOL][Mailer] Credenciales SMTP rechazadas.');
+                    $this->ultimoError = 'El servidor de correo rechazó el usuario o la contraseña SMTP.';
                     fclose($socket);
                     return false;
                 }
@@ -850,6 +949,7 @@ HTML;
             return $ok;
         } catch (\Throwable $e) {
             error_log('[TOP GOL][Mailer] Excepción SMTP: ' . $e->getMessage());
+            $this->ultimoError = 'Excepción SMTP: ' . $e->getMessage();
             return false;
         }
     }
@@ -882,6 +982,9 @@ HTML;
         $code = (int)substr($response, 0, 3);
         if (!in_array($code, $expectedCodes, true)) {
             error_log("[TOP GOL][Mailer] Respuesta SMTP inesperada ({$code}): " . trim($response));
+            if ($this->ultimoError === '' || !str_starts_with($this->ultimoError, 'El servidor de correo rechazó')) {
+                $this->ultimoError = 'Respuesta SMTP inesperada (' . $code . '): ' . mb_substr(trim($response), 0, 180);
+            }
             return false;
         }
         return true;
