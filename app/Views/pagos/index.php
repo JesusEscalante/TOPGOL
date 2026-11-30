@@ -389,7 +389,7 @@ $titulosTab = [
                 <p class="mb-2" id="rechazarTexto"></p>
                 <div class="alert alert-warning py-2 small">La reserva se cancelará y el horario quedará libre.</div>
                 <label for="rechazarMotivo" class="form-label fw-bold small">Motivo del rechazo <span class="text-danger">*</span></label>
-                <textarea class="form-control" id="rechazarMotivo" name="motivo" rows="2" required minlength="3" maxlength="300" placeholder="Ej: El monto no coincide con el adelanto"></textarea>
+                <select class="form-select" id="rechazarMotivo" name="motivo" required><option value="">Seleccione el motivo</option><option value="monto incompleto">Monto incompleto</option><option value="imagen ilegible">Imagen ilegible</option><option value="operación inexistente">Operación inexistente</option></select>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">No rechazar</button>

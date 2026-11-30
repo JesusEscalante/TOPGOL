@@ -123,6 +123,11 @@ class PagoController extends Controller {
             };
         }));
 
+        if ($tab === 'revision') {
+            usort($items, static fn($a, $b) => [$a['fecha'], $a['hora_inicio']] <=> [$b['fecha'], $b['hora_inicio']]);
+            $items = array_slice($items, 0, 50);
+        }
+
         // Historial de transacciones si la pestaña activa es historial
         $historialTransacciones = [];
         if ($tab === 'historial') {
@@ -341,7 +346,7 @@ class PagoController extends Controller {
         $motivo = trim((string)($_POST['motivo'] ?? ''));
 
         // El rechazo cancela la reserva: el motivo es obligatorio y queda en las observaciones de la reserva
-        if (mb_strlen($motivo) < 3) {
+        if (!in_array($motivo, ['monto incompleto', 'imagen ilegible', 'operación inexistente'], true)) {
             if ($this->isAjax()) { $this->json(['ok' => false, 'error' => 'Escribe el motivo del rechazo.'], 400); }
             sessionFlash('error', 'Escribe el motivo del rechazo para poder rechazar el comprobante.', 'warning');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/pagos');
