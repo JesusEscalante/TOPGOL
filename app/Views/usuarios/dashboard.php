@@ -25,6 +25,9 @@ declare(strict_types=1);
 /** @var int $pctVentasProductos */
 /** @var float $saldoPendiente */
 /** @var int $stockBajoConteo */
+/** @var array{agotados: int, bajo_minimo: int} $alertasStock */
+$alertasStock = $alertasStock ?? ['agotados' => 0, 'bajo_minimo' => $stockBajoConteo ?? 0];
+$textoAlertasStock = $alertasStock['agotados'] . ' agotado' . ($alertasStock['agotados'] === 1 ? '' : 's') . ' · ' . $alertasStock['bajo_minimo'] . ' bajo mínimo';
 /** @var array<int, array<string, mixed>> $productosStockCritico */
 /** @var float $valorInventarioPvp */
 /** @var int $pctOcupacion */
@@ -193,7 +196,7 @@ $tipoCorto = ['futbol_5' => 'Fútbol 5', 'futbol_7' => 'Fútbol 7', 'futbol_11' 
         <div class="col-12 col-md-6 col-xl-3">
             <a href="<?= url('/admin/inventario') ?>" class="aten-item <?= $stockBajoConteo > 0 ? 'bad' : 'ok' ?>">
                 <span class="n"><?= (int)$stockBajoConteo ?></span>
-                <span class="t">Productos con poco stock<small><?= $stockBajoConteo > 0 ? 'Ver en Inventario y stock' : 'Inventario en orden' ?></small></span>
+                <span class="t">Productos con poco stock<small><?= $stockBajoConteo > 0 ? htmlspecialchars($textoAlertasStock) : 'Inventario en orden' ?></small></span>
             </a>
         </div>
     </div>
@@ -350,7 +353,7 @@ $tipoCorto = ['futbol_5' => 'Fútbol 5', 'futbol_7' => 'Fútbol 7', 'futbol_11' 
                 </div>
             </div>
             <div class="kpi-card-sub d-flex align-items-center justify-content-between pt-2 border-top">
-                <span><?= $stockBajoConteo > 0 ? 'Ítems críticos' : 'Inventario óptimo' ?></span>
+                <span><?= $stockBajoConteo > 0 ? htmlspecialchars($textoAlertasStock) : 'Inventario óptimo' ?></span>
                 <a href="<?= url('/admin/inventario') ?>" class="text-decoration-none small fw-bold">Kardex →</a>
             </div>
         </div>

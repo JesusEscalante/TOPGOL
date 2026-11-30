@@ -76,6 +76,7 @@ class UsuarioController extends Controller {
 
         // 5. Alertas de inventario
         $stockBajoConteo = $modeloProducto->contarStockBajo();
+        $alertasStock = $modeloProducto->contarAlertasStock(); // RF18
         $productosStockCritico = $modeloProducto->obtenerStockCritico(5);
         $valorInventarioPvp = round($modeloProducto->valorizacion(), 2);
 
@@ -182,6 +183,7 @@ class UsuarioController extends Controller {
             'pctVentasProductos'     => $pct($ventasProductosHoy, $ventasProductosAyer),
             'saldoPendiente'         => (float)$metricasHoy['saldo_pendiente'],
             'stockBajoConteo'        => $stockBajoConteo,
+            'alertasStock'           => $alertasStock,
             'productosStockCritico'  => $productosStockCritico,
             'valorInventarioPvp'     => $valorInventarioPvp,
             'pctOcupacion'           => $pctOcupacion,

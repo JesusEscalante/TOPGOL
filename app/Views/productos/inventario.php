@@ -37,8 +37,12 @@ $tiposLabels = [
 <!-- Stock bajo: el aviso corto está en el Inicio (Atención de hoy); aquí va el detalle -->
 <div class="panel-2 mb-4" id="stock-bajo">
     <div class="d-flex align-items-center justify-content-between mb-2">
-        <h3 class="m-0" style="font-size:1.02rem;font-weight:800;">Stock bajo</h3>
-        <span class="badge <?= $stockBajo ? 'bg-danger' : 'bg-success' ?>"><?= count($stockBajo) ?> producto(s)</span>
+        <h3 class="m-0" style="font-size:1.02rem;font-weight:800;">Agotados y bajo mínimo</h3>
+        <?php $nAgotados = count(array_filter($stockBajo, static fn($sb) => (int)$sb['stock'] <= 0)); $nBajos = count($stockBajo) - $nAgotados; ?>
+        <span>
+            <span class="badge <?= $nAgotados ? 'bg-dark' : 'bg-success' ?>"><?= $nAgotados ?> agotado(s)</span>
+            <span class="badge <?= $nBajos ? 'bg-danger' : 'bg-success' ?>"><?= $nBajos ?> bajo mínimo</span>
+        </span>
     </div>
     <?php if (empty($stockBajo)): ?>
         <div class="alert alert-success d-flex align-items-center gap-2 m-0 p-2 small">
@@ -50,10 +54,10 @@ $tiposLabels = [
                 <thead><tr><th>Producto</th><th>Estado</th><th>Stock actual</th><th>Mínimo</th></tr></thead>
                 <tbody>
                     <?php foreach ($stockBajo as $sb): ?>
-                        <?php $agotado = (int)$sb['stock'] === 0; ?>
+                        <?php $agotado = (int)$sb['stock'] <= 0; ?>
                         <tr>
                             <td data-label="Producto"><strong><?= htmlspecialchars((string)$sb['nombre']) ?></strong><small class="text-muted d-block"><?= htmlspecialchars((string)($sb['categoria_nombre'] ?? 'General')) ?></small></td>
-                            <td data-label="Estado"><span class="badge <?= $agotado ? 'bg-dark' : 'bg-danger' ?>"><?= $agotado ? 'Agotado' : 'Stock bajo' ?></span></td>
+                            <td data-label="Estado"><span class="badge <?= $agotado ? 'bg-dark' : 'bg-danger' ?>"><?= $agotado ? 'Agotado' : 'Bajo mínimo' ?></span></td>
                             <td data-label="Stock actual"><?= (int)$sb['stock'] ?> <?= htmlspecialchars((string)($sb['unidad'] ?? 'und')) ?></td>
                             <td data-label="Mínimo"><?= (int)$sb['stock_minimo'] ?></td>
                         </tr>

@@ -312,6 +312,13 @@ class ReporteController extends Controller {
                 $this->filaCsv($out, ['Ingresos por Ventas (S/):', number_format((float)$rep['total_ingresos'], 2)], $delimitador);
                 $this->filaCsv($out, ['Ticket Promedio (S/):', number_format((float)$rep['ticket_promedio'], 2)], $delimitador);
                 $this->filaCsv($out, ['Valor de Existencias al PVP (S/):', number_format((float)$rep['valor_inventario_pvp'], 2)], $delimitador);
+                if (!empty($rep['valor_costo']['disponible'])) { // RF18
+                    $this->filaCsv($out, ['Valor de Existencias a Costo (S/):', number_format((float)$rep['valor_costo']['total'], 2)], $delimitador);
+                    $this->filaCsv($out, ['Margen Potencial (PVP - Costo) (S/):', number_format((float)$rep['valor_costo']['margen'], 2)], $delimitador);
+                    $this->filaCsv($out, ['Productos con stock sin costo registrado:', (int)$rep['valor_costo']['sin_costo']], $delimitador);
+                }
+                $this->filaCsv($out, ['Productos Agotados:', (int)($rep['conteo_agotados'] ?? 0)], $delimitador);
+                $this->filaCsv($out, ['Productos Bajo Mínimo:', (int)($rep['conteo_bajo_minimo'] ?? 0)], $delimitador);
                 $this->filaCsv($out, ['Nota Financiera:', 'Valorizado a Precio de Venta al Público (PVP). No representa costo de adquisición ni margen bruto.'], $delimitador);
                 $this->filaCsv($out, ['Nota Inventario:', 'El stock reportado en la columna \'Stock Actual Vigente (Hoy)\' corresponde a las existencias físicas actuales en catálogo, no al saldo histórico a la fecha consultada. Consulte el Kardex para trazabilidad de existencias pasadas.'], $delimitador);
                 $this->filaCsv($out, [], $delimitador);

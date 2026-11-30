@@ -65,6 +65,13 @@ $movs = $movimientos ?? [];
                         <label for="stock_minimo" class="form-label fw-semibold" style="font-size:.8rem;">Stock mínimo de alerta</label>
                         <input type="number" class="form-control" id="stock_minimo" name="stock_minimo" min="0" step="1" value="<?= htmlspecialchars((string)($p['stock_minimo'] ?? '5')) ?>">
                     </div>
+                    <?php if ((new \App\Models\Producto())->soportaCosto()): ?>
+                    <div class="col-md-6">
+                        <label for="costo" class="form-label fw-semibold" style="font-size:.8rem;">Costo unitario de compra (S/) <span class="text-muted fw-normal">opcional</span></label>
+                        <input type="number" class="form-control" id="costo" name="costo" step="0.01" min="0" value="<?= htmlspecialchars(isset($p['costo']) && $p['costo'] !== null ? (string)$p['costo'] : '') ?>" placeholder="Ej. 1.80">
+                        <small class="text-muted" style="font-size:.7rem;">Sirve para valorizar el inventario a costo y ver el margen. Déjalo vacío si no lo sabes.</small>
+                    </div>
+                    <?php endif; ?>
                     <div class="col-md-6">
                         <label for="unidad" class="form-label fw-semibold" style="font-size:.8rem;">Unidad de medida</label>
                         <select class="form-select" id="unidad" name="unidad">

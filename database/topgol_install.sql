@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS `productos` (
   `categoria`    ENUM('refrescos','bebidas_alcoholicas','snacks','hidratantes','otros') NOT NULL DEFAULT 'otros',
   `categoria_id` INT UNSIGNED NULL,
   `precio`       DECIMAL(10,2) NOT NULL,
+  `costo`        DECIMAL(10,2) DEFAULT NULL,
   `stock`        INT NOT NULL DEFAULT 0,
   `stock_minimo` INT NOT NULL DEFAULT 5,
   `unidad`       VARCHAR(20) NOT NULL DEFAULT 'unidad',

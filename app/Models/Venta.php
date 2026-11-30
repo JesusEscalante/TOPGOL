@@ -449,6 +449,8 @@ class Venta extends Model {
         $modeloProd = new Producto();
         $valorInventarioPvp = round($modeloProd->valorizacion(), 2);
         $conteoStockBajo = $modeloProd->contarStockBajo();
+        $alertasStock = $modeloProd->contarAlertasStock();      // RF18: agotados y bajo mínimo por separado
+        $valorCosto = $modeloProd->valorizacionCosto();         // RF18: valorización a costo
         $productosStockBajo = $modeloProd->obtenerStockCritico(15);
 
         // 5. Movimientos de inventario del periodo (Kardex auditado)
@@ -481,6 +483,9 @@ class Venta extends Model {
             'ticket_promedio'        => $ticketProm,
             'valor_inventario_pvp'   => $valorInventarioPvp,
             'conteo_stock_bajo'      => $conteoStockBajo,
+            'conteo_agotados'        => $alertasStock['agotados'],
+            'conteo_bajo_minimo'     => $alertasStock['bajo_minimo'],
+            'valor_costo'            => $valorCosto,
             'productos_stock_bajo'   => $productosStockBajo,
             'demo_unidades'          => (int)($res['demo_unidades'] ?? 0),
             'demo_ingresos'          => round((float)($res['demo_ingresos'] ?? 0.0), 2),

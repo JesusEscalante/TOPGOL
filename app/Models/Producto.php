@@ -110,11 +110,12 @@ class Producto extends Model {
             $estado = 'disponible';
         }
 
+        $conCosto = $this->soportaCosto();
         $sql = "INSERT INTO {$this->tabla}
-                (nombre, descripcion, categoria, categoria_id, precio, stock, stock_minimo, unidad, estado, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())";
+                (nombre, descripcion, categoria, categoria_id, precio, stock, stock_minimo, unidad, estado" . ($conCosto ? ', costo' : '') . ", created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?" . ($conCosto ? ', ?' : '') . ", NOW(), NOW())";
 
-        $this->query($sql, [
+        $valores = [
             trim((string)$datos['nombre']),
             trim((string)($datos['descripcion'] ?? '')) ?: null,
             $categoriaSlug,
@@ -124,7 +125,11 @@ class Producto extends Model {
             max(0, (int)($datos['stock_minimo'] ?? 5)),
             trim((string)($datos['unidad'] ?? 'unidad')) ?: 'unidad',
             $estado,
-        ]);
+        ];
+        if ($conCosto) {
+            $valores[] = self::normalizarCosto($datos['costo'] ?? null); // RF18
+        }
+        $this->query($sql, $valores);
 
         $id = $this->lastInsertId();
 
@@ -175,13 +180,15 @@ class Producto extends Model {
             $estado = 'disponible';
         }
 
+        // RF18: el costo solo se toca si el formulario lo envía (y si ya existe la columna)
+        $conCosto = $this->soportaCosto() && array_key_exists('costo', $datos);
         $sql = "UPDATE {$this->tabla} SET
                     nombre = ?, descripcion = ?, categoria = ?, categoria_id = ?,
-                    precio = ?, stock = ?, stock_minimo = ?, unidad = ?, estado = ?,
+                    precio = ?, stock = ?, stock_minimo = ?, unidad = ?, estado = ?," . ($conCosto ? ' costo = ?,' : '') . "
                     updated_at = NOW()
                 WHERE id = ?";
 
-        $ok = $this->execute($sql, [
+        $valores = [
             trim((string)$datos['nombre']),
             trim((string)($datos['descripcion'] ?? '')) ?: null,
             $categoriaSlug,
@@ -191,8 +198,12 @@ class Producto extends Model {
             max(0, (int)($datos['stock_minimo'] ?? 5)),
             trim((string)($datos['unidad'] ?? 'unidad')) ?: 'unidad',
             $estado,
-            $id
-        ]);
+        ];
+        if ($conCosto) {
+            $valores[] = self::normalizarCosto($datos['costo']);
+        }
+        $valores[] = $id;
+        $ok = $this->execute($sql, $valores);
 
         // Si hubo cambio manual de stock en el formulario de edición, auditar como 'ajuste'
         if ($ok && (int)$actual['stock'] !== $nuevoStock) {
@@ -365,5 +376,66 @@ class Producto extends Model {
                 ORDER BY p.stock ASC, p.nombre ASC
                 LIMIT " . (int)$limite;
         return $this->select($sql);
+    }
+
+    /**
+     * RF18: alertas separadas. Agotado = stock 0; bajo mínimo = todavía hay stock pero no supera el mínimo.
+     *
+     * @return array{agotados: int, bajo_minimo: int}
+     */
+    public function contarAlertasStock(): array {
+        $res = $this->selectOne(
+            "SELECT COALESCE(SUM(stock <= 0), 0) AS agotados,
+                    COALESCE(SUM(stock > 0 AND stock <= stock_minimo), 0) AS bajo_minimo
+             FROM {$this->tabla} WHERE estado <> 'descontinuado'"
+        );
+        return ['agotados' => (int)($res['agotados'] ?? 0), 'bajo_minimo' => (int)($res['bajo_minimo'] ?? 0)];
+    }
+
+    /**
+     * ¿Ya se aplicó la migración 024 (productos.costo)? Se consulta una vez por petición.
+     */
+    public function soportaCosto(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW COLUMNS FROM {$this->tabla} LIKE 'costo'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * RF18: valorización a COSTO frente a PVP. Solo entran los productos con costo registrado;
+     * 'pvp_con_costo' es el PVP de esos mismos productos, para comparar en igualdad de condiciones.
+     *
+     * @return array{disponible: bool, total: float, pvp_con_costo: float, margen: float, sin_costo: int}
+     */
+    public function valorizacionCosto(): array {
+        $vacio = ['disponible' => false, 'total' => 0.0, 'pvp_con_costo' => 0.0, 'margen' => 0.0, 'sin_costo' => 0];
+        if (!$this->soportaCosto()) {
+            return $vacio;
+        }
+        $res = $this->selectOne(
+            "SELECT COALESCE(SUM(CASE WHEN costo IS NOT NULL THEN costo * stock END), 0) AS total,
+                    COALESCE(SUM(CASE WHEN costo IS NOT NULL THEN precio * stock END), 0) AS pvp_con_costo,
+                    COALESCE(SUM(costo IS NULL AND stock > 0), 0) AS sin_costo
+             FROM {$this->tabla} WHERE estado <> 'descontinuado'"
+        );
+        $total = round((float)($res['total'] ?? 0), 2);
+        $pvp = round((float)($res['pvp_con_costo'] ?? 0), 2);
+        return ['disponible' => true, 'total' => $total, 'pvp_con_costo' => $pvp, 'margen' => round($pvp - $total, 2), 'sin_costo' => (int)($res['sin_costo'] ?? 0)];
+    }
+
+    /**
+     * Costo vacío = no registrado (NULL); si no, un número no negativo con 2 decimales.
+     */
+    public static function normalizarCosto(mixed $costo): ?float {
+        if ($costo === null || trim((string)$costo) === '') {
+            return null;
+        }
+        return round(max(0.0, (float)$costo), 2);
     }
 }

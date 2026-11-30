@@ -42,7 +42,9 @@ class ProductoController extends Controller {
             'busqueda'      => $busqueda,
             'filtro'        => $filtro,
             'stockBajo'     => $modelo->contarStockBajo(),
+            'alertasStock'  => $modelo->contarAlertasStock(),
             'valorizacion'  => $modelo->valorizacion(),
+            'valorCosto'    => $modelo->valorizacionCosto(),
         ], false);
     }
 
@@ -292,6 +294,12 @@ class ProductoController extends Controller {
             sessionFlash('error', 'Las cantidades de stock no pueden ser negativas.', 'danger');
             return null;
         }
+        // RF18: costo unitario opcional (vacío = no registrado)
+        $costoTxt = trim((string)($post['costo'] ?? ''));
+        if ($costoTxt !== '' && (!is_numeric($costoTxt) || (float)$costoTxt < 0)) {
+            sessionFlash('error', 'El costo unitario debe ser un número mayor o igual a 0, o quedar vacío.', 'danger');
+            return null;
+        }
         if (!in_array($estado, Producto::ESTADOS, true)) {
             $estado = 'disponible';
         }
@@ -301,6 +309,7 @@ class ProductoController extends Controller {
             'descripcion'  => trim((string)($post['descripcion'] ?? '')),
             'categoria_id' => $categoriaId,
             'precio'       => round($precio, 2),
+            'costo'        => $costoTxt === '' ? null : round((float)$costoTxt, 2),
             'stock'        => $stock,
             'stock_minimo' => $stockMin,
             'unidad'       => trim((string)($post['unidad'] ?? 'unidad')) ?: 'unidad',
