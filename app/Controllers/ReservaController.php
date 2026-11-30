@@ -212,6 +212,12 @@ class ReservaController extends Controller {
                 $this->volverConDatos($canchaId, $post);
                 return;
             }
+            if ($clienteId <= 0) {
+                $st = \App\Config\Database::getConnection()->prepare("SELECT id FROM usuarios WHERE rol='cliente' AND (telefono=? OR nombre=?) ORDER BY id LIMIT 1");
+                $st->execute([$contactoTelefono, $clienteNombre]);
+                $clienteId = (int)$st->fetchColumn();
+            }
+
             if ($clienteId > 0) {
                 $modeloUsuarioTmp = new \App\Models\Usuario();
                 $cliente = $modeloUsuarioTmp->obtenerPorId($clienteId);
