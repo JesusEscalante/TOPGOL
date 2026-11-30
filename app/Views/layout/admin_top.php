@@ -419,10 +419,16 @@ foreach ($nav as $itemNav) {
             // una sola conexión larga detenía todas las demás páginas del panel.
             var lastId = null;
             var POLL_MS = 20000;
+            // RF16: se envía lo que ya se tiene; si no hubo cambios el servidor responde solo {sin_cambios:true}
+            var ultimoServidor = null, countServidor = null;
             function fetchList(){
-                fetch(apiList, {credentials:'same-origin'})
+                var url = apiList + (ultimoServidor !== null ? '?ultimo=' + ultimoServidor + '&count=' + countServidor : '');
+                fetch(url, {credentials:'same-origin', cache:'no-store'})
                     .then(function(r){ return r.json(); })
                     .then(function(d){
+                        if(d.sin_cambios){ return; }
+                        ultimoServidor = parseInt(d.ultimo) || 0;
+                        countServidor = parseInt(d.count) || 0;
                         renderCount(d.count); renderList(d.items);
                         var items = d.items || [];
                         var maxId = items.reduce(function(m,n){ return Math.max(m, parseInt(n.id)||0); }, 0);
