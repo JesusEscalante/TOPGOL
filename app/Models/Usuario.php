@@ -82,7 +82,7 @@ class Usuario extends Model {
     }
 
     /**
-     * ¿La cuenta está activa? Sin la migración 021 todas las cuentas se consideran activas.
+     * ¿La cuenta está activa? Sin la migración 022 todas las cuentas se consideran activas.
      */
     public function estaActivo(int $id): bool {
         if (!$this->soportaActivacion()) {
@@ -162,7 +162,7 @@ class Usuario extends Model {
      * @param string $email
      * @return int Intentos acumulados tras este fallo.
      */
-    public function registrarFallo(string $email): int {
+    public function registrarFallo(string $email, ?string $ip = null): int {
         $max = defined('LOGIN_MAX_INTENTOS') ? (int)LOGIN_MAX_INTENTOS : 5;
         $min = defined('LOGIN_BLOQUEO_MINUTOS') ? (int)LOGIN_BLOQUEO_MINUTOS : 15;
         $email = strtolower(trim($email));
@@ -173,7 +173,74 @@ class Usuario extends Model {
              bloqueado_hasta = IF(intentos >= ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), bloqueado_hasta)",
             [$email, $max, $min]
         );
+        // RF17: registro combinado, se guarda desde qué IP llegó el fallo
+        if ($ip !== null && $this->soportaIntentosIp()) {
+            $this->execute("UPDATE login_intentos SET ultima_ip = ? WHERE email = ?", [mb_substr($ip, 0, 45), $email]);
+        }
         $row = $this->selectOne("SELECT intentos FROM login_intentos WHERE email = ? LIMIT 1", [$email]);
+        return (int)($row['intentos'] ?? 1);
+    }
+
+    /**
+     * ¿Ya se aplicó la migración 023 (intentos por IP)? Se consulta una vez por petición.
+     */
+    public function soportaIntentosIp(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW TABLES LIKE 'login_intentos_ip'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * RF17: ¿esta IP está bloqueada por demasiados fallos (con cualquier correo)?
+     *
+     * @return array<string, mixed>|null Fila de login_intentos_ip si el bloqueo sigue vigente.
+     */
+    public function bloqueoIpVigente(string $ip): ?array {
+        if ($ip === '' || !$this->soportaIntentosIp()) {
+            return null;
+        }
+        $row = $this->selectOne("SELECT intentos, bloqueado_hasta FROM login_intentos_ip WHERE ip = ? LIMIT 1", [$ip]);
+        if (!$row || empty($row['bloqueado_hasta'])) {
+            return null;
+        }
+        if (strtotime((string)$row['bloqueado_hasta']) > time()) {
+            return $row;
+        }
+        $this->execute("DELETE FROM login_intentos_ip WHERE ip = ?", [$ip]); // el bloqueo ya venció
+        return null;
+    }
+
+    /**
+     * RF17: suma un fallo a la IP. Si el primer fallo quedó fuera de la ventana, el contador empieza de nuevo.
+     * Al llegar a LOGIN_MAX_INTENTOS_IP se bloquea solo esa IP por LOGIN_BLOQUEO_MINUTOS.
+     *
+     * @return int Fallos acumulados de la IP dentro de la ventana.
+     */
+    public function registrarFalloIp(string $ip): int {
+        if ($ip === '' || !$this->soportaIntentosIp()) {
+            return 0;
+        }
+        $max = defined('LOGIN_MAX_INTENTOS_IP') ? (int)LOGIN_MAX_INTENTOS_IP : 20;
+        $ventana = defined('LOGIN_VENTANA_IP_MINUTOS') ? (int)LOGIN_VENTANA_IP_MINUTOS : 15;
+        $min = defined('LOGIN_BLOQUEO_MINUTOS') ? (int)LOGIN_BLOQUEO_MINUTOS : 15;
+        $ip = mb_substr($ip, 0, 45);
+        $this->execute(
+            "INSERT INTO login_intentos_ip (ip, intentos, primer_intento, ultimo_intento, bloqueado_hasta)
+             VALUES (?, 1, NOW(), NOW(), NULL)
+             ON DUPLICATE KEY UPDATE
+               intentos = IF(primer_intento < DATE_SUB(NOW(), INTERVAL ? MINUTE), 1, intentos + 1),
+               primer_intento = IF(intentos = 1, NOW(), primer_intento),
+               ultimo_intento = NOW(),
+               bloqueado_hasta = IF(intentos >= ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), bloqueado_hasta)",
+            [$ip, $ventana, $max, $min]
+        );
+        $row = $this->selectOne("SELECT intentos FROM login_intentos_ip WHERE ip = ? LIMIT 1", [$ip]);
         return (int)($row['intentos'] ?? 1);
     }
 

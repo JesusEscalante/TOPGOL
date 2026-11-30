@@ -74,6 +74,10 @@ define('TOLERANCIA_MINUTOS', 10);
 // los usa Usuario::bloqueoVigente()/registrarFallo()/limpiarIntentos().
 define('LOGIN_MAX_INTENTOS', 5);
 define('LOGIN_BLOQUEO_MINUTOS', 5);
+// RF17: límite por IP (cualquier correo). Más alto que el de correo para no afectar a varias
+// personas que comparten la misma red; los fallos se cuentan dentro de una ventana de minutos.
+define('LOGIN_MAX_INTENTOS_IP', 20);
+define('LOGIN_VENTANA_IP_MINUTOS', 15);
 
 // Tiempo de expiración del enlace de recuperación de contraseña por correo (minutos).
 define('PASSWORD_RESET_EXPIRA_MINUTOS', 30);

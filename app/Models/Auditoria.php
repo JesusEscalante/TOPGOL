@@ -172,7 +172,7 @@ class Auditoria extends Model
      * Detecta la dirección IP real del cliente o administrador conectado.
      * Prioriza REMOTE_ADDR para evitar suplantación mediante cabeceras HTTP_X_FORWARDED_FOR falsas.
      */
-    private function obtenerIpCliente(): string
+    public function obtenerIpCliente(): string
     {
         $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
         $proxiesLocales = ['127.0.0.1', '::1'];

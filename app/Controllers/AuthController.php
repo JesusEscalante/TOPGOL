@@ -50,6 +50,13 @@ class AuthController extends Controller {
         }
 
         $modeloUsuario = new Usuario();
+        // RF17: IP del cliente con la misma regla que la bitácora (REMOTE_ADDR primero)
+        $ipCliente = (new \App\Models\Auditoria())->obtenerIpCliente();
+
+        if ($modeloUsuario->bloqueoIpVigente($ipCliente) !== null) {
+            sessionFlash('error', 'Demasiados intentos fallidos desde tu conexión. Espera unos minutos e intenta de nuevo.', 'danger');
+            $this->redirect('/login');
+        }
 
         if ($modeloUsuario->bloqueoVigente($email) !== null) {
             sessionFlash('error', 'Cuenta bloqueada temporalmente por demasiados intentos fallidos. Intenta de nuevo en unos minutos.', 'danger');
@@ -59,7 +66,8 @@ class AuthController extends Controller {
         $usuario = $modeloUsuario->obtenerPorEmail($email);
 
         if (!$usuario || !password_verify($password, $usuario['password'])) {
-            $n = $modeloUsuario->registrarFallo($email);
+            $n = $modeloUsuario->registrarFallo($email, $ipCliente);
+            $modeloUsuario->registrarFalloIp($ipCliente);
             $max = defined('LOGIN_MAX_INTENTOS') ? (int)LOGIN_MAX_INTENTOS : 5;
             $rest = $max - $n;
             $msg = $rest > 0
