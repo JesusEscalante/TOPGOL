@@ -169,6 +169,15 @@ class PagoController extends Controller {
         ], false);
     }
 
+    public function anular(string|int $id): void {
+        $this->requireAdmin();
+        $this->validateCsrf();
+        $res = (new Pago())->anularCobro((int)$id, (int)($_SESSION['usuario_id'] ?? 0));
+        if ($res['ok']) { auditar('pagos', 'anular_cobro', "Anuló el cobro #{$id}", 'pago', $id, ['id' => $id]); }
+        sessionFlash($res['ok'] ? 'mensaje' : 'error', $res['mensaje'] ?? $res['error'], $res['ok'] ? 'success' : 'danger');
+        $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/pagos?tab=historial');
+    }
+
     /**
      * Consulta de Caja Diaria básica (Solo Admin)
      */

@@ -191,11 +191,12 @@ $titulosTab = [
                         <th>Monto cobrado</th>
                         <th>Registrado por</th>
                         <th>Notas</th>
+                        <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($historialTransacciones)): ?>
-                        <tr><td colspan="9" class="text-center text-muted py-4">No se encontraron movimientos con los filtros indicados.</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-4">No se encontraron movimientos con los filtros indicados.</td></tr>
                     <?php else: ?>
                         <?php foreach ($historialTransacciones as $p): ?>
                             <tr>
@@ -239,6 +240,14 @@ $titulosTab = [
                                 </td>
                                 <td>
                                     <small class="text-muted"><?= htmlspecialchars((string)($p['notas'] ?? '—')) ?></small>
+                                </td>
+                                <td class="text-end">
+                                    <?php if ($p['estado'] === 'verificado'): ?>
+                                        <form method="POST" action="<?= url('/admin/pago/anular/' . (int)$p['id']) ?>" onsubmit="return confirm('¿Anular este cobro? Se asentará un contra-asiento sin borrar el original.');">
+                                            <?= csrf_field() ?>
+                                            <button class="btn-accion peligro" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i> Anular</button>
+                                        </form>
+                                    <?php else: ?><small class="text-muted"><?= htmlspecialchars((string)$p['estado']) ?></small><?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
