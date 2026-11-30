@@ -92,6 +92,7 @@ $router->post('/admin/pago/registrar', 'PagoController@registrarCobro', ['admin'
 $router->post('/admin/pago/verificar/{id}', 'PagoController@verificar', ['admin']);
 $router->post('/admin/pago/rechazar/{id}', 'PagoController@rechazar', ['admin']);
 $router->post('/admin/pago/anular/{id}', 'PagoController@anular', ['admin']);
+$router->post('/admin/ventas/anular/{id}', 'VentaController@anular', ['admin']);
 
 // Panel Administrador - Productos (Catálogo)
 $router->get('/admin/productos', 'ProductoController@index', ['admin']);

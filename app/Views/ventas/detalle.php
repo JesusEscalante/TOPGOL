@@ -148,6 +148,13 @@ declare(strict_types=1);
         </div>
     <?php endif; ?>
 
+    <?php if (($venta['estado'] ?? '') === 'completada'): ?>
+        <form method="POST" action="<?= url('/admin/ventas/anular/' . (int)$venta['id']) ?>" class="text-center mb-3" onsubmit="return confirm('¿Anular la venta? El stock volverá al kardex y la venta original se conserva.');">
+            <?= csrf_field() ?>
+            <button class="btn-accion peligro" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i> Anular venta</button>
+        </form>
+    <?php endif; ?>
+
     <div class="text-center text-muted small pt-3 border-top" style="font-size: .75rem;">
         <div>Este documento es un comprobante de control interno emitido por el sistema Top Gol.</div>
         <div>No válido como comprobante fiscal o tributario ante SUNAT.</div>
