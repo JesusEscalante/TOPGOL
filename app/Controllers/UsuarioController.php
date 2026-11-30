@@ -132,8 +132,8 @@ class UsuarioController extends Controller {
         $pctOcupacion = min(100, (int)round(($horasCanchaOcupadas / $capacidadHorasDia) * 100));
 
         // 7. Reservas recientes (últimas 6 registradas, respetando filtro de demostración)
-        $todas = $modeloReserva->obtenerTodas($incluirDemo);
-        $recientes = array_slice($todas, 0, 6);
+        // RF15: se piden solo 6 filas a la base de datos (antes se cargaba toda la tabla para usar 6)
+        $recientes = $modeloReserva->obtenerTodas($incluirDemo, null, null, 6);
 
         // Estadísticas acumuladas globales para contadores auxiliares
         $estadisticas = $modeloReserva->obtenerEstadisticas($incluirDemo);
@@ -316,12 +316,75 @@ class UsuarioController extends Controller {
         $this->requireAdmin();
 
         $modeloUsuario = new Usuario();
-        $usuarios = $modeloUsuario->obtenerTodos();
+        $filtros = [
+            'q'      => trim((string)($_GET['q'] ?? '')),
+            'rol'    => in_array($_GET['rol'] ?? '', ['admin', 'cliente'], true) ? (string)$_GET['rol'] : '',
+            'estado' => in_array($_GET['estado'] ?? '', ['activo', 'inactivo'], true) ? (string)$_GET['estado'] : '',
+        ];
+        $porPagina = 20;
+        $pagina = max(1, (int)($_GET['pagina'] ?? 1));
+        $resultado = $modeloUsuario->buscarPaginado($filtros, $pagina, $porPagina);
+        $totalPaginas = max(1, (int)ceil($resultado['total'] / $porPagina));
+        if ($pagina > $totalPaginas) {
+            $pagina = $totalPaginas;
+            $resultado = $modeloUsuario->buscarPaginado($filtros, $pagina, $porPagina);
+        }
 
         $this->view('usuarios/index', [
-            'titulo'    => 'Gestión de Usuarios - ' . APP_NAME,
-            'adminMenu' => 'usuarios',
-            'usuarios'  => $usuarios
+            'titulo'          => 'Gestión de Usuarios - ' . APP_NAME,
+            'adminMenu'       => 'usuarios',
+            'usuarios'        => $resultado['filas'],
+            'totalUsuarios'   => $resultado['total'],
+            'filtros'         => $filtros,
+            'pagina'          => $pagina,
+            'totalPaginas'    => $totalPaginas,
+            'porPagina'       => $porPagina,
+            'activacionLista' => $modeloUsuario->soportaActivacion(),
         ], false);
+    }
+
+    /**
+     * Activa o desactiva una cuenta de usuario (RF15). No borra datos: solo impide iniciar sesión.
+     */
+    public function cambiarEstado(string|int $id): void {
+        $this->requireAdmin();
+        $this->validateCsrf();
+
+        $idUsuario = (int)$id;
+        $volver = '/admin/usuarios' . (!empty($_POST['volver']) && str_starts_with((string)$_POST['volver'], '?') ? (string)$_POST['volver'] : '');
+        $modeloUsuario = new Usuario();
+        $usuario = $modeloUsuario->obtenerPorId($idUsuario);
+        if (!$usuario) {
+            sessionFlash('error', 'El usuario no existe.', 'warning');
+            $this->redirect($volver);
+            return;
+        }
+        if (!$modeloUsuario->soportaActivacion()) {
+            sessionFlash('error', 'Falta aplicar la migración 022_usuarios_activo.sql para activar o desactivar cuentas.', 'warning');
+            $this->redirect($volver);
+            return;
+        }
+
+        $activar = ($_POST['accion'] ?? '') === 'activar';
+        if (!$activar && $idUsuario === (int)($_SESSION['usuario_id'] ?? 0)) {
+            sessionFlash('error', 'No puedes desactivar tu propia cuenta.', 'warning');
+            $this->redirect($volver);
+            return;
+        }
+        if (!$activar && $usuario['rol'] === 'admin' && $modeloUsuario->estaActivo($idUsuario) && $modeloUsuario->contarAdminsActivos() <= 1) {
+            sessionFlash('error', 'No se puede desactivar al único administrador activo.', 'warning');
+            $this->redirect($volver);
+            return;
+        }
+
+        if ($modeloUsuario->cambiarActivo($idUsuario, $activar)) {
+            auditar('usuarios', $activar ? 'activar' : 'desactivar',
+                ($activar ? 'Activó' : 'Desactivó') . " la cuenta de {$usuario['nombre']} ({$usuario['email']})",
+                'usuario', $idUsuario, ['antes' => $activar ? 'inactivo' : 'activo', 'despues' => $activar ? 'activo' : 'inactivo']);
+            sessionFlash('success', 'Cuenta de ' . $usuario['nombre'] . ($activar ? ' activada.' : ' desactivada: ya no podrá iniciar sesión.'), 'success');
+        } else {
+            sessionFlash('error', 'No se pudo cambiar el estado de la cuenta (puede que ya estuviera así).', 'warning');
+        }
+        $this->redirect($volver);
     }
 }

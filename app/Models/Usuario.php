@@ -25,6 +25,93 @@ class Usuario extends Model {
     }
 
     /**
+     * ¿Ya se aplicó la migración 021 (columna usuarios.activo)? Se consulta una vez por petición.
+     */
+    public function soportaActivacion(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW COLUMNS FROM {$this->tabla} LIKE 'activo'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * Listado de usuarios filtrado y paginado en SQL (RF15).
+     *
+     * @param array{q?: string, rol?: string, estado?: string} $filtros
+     * @return array{filas: array<int, array<string, mixed>>, total: int}
+     */
+    public function buscarPaginado(array $filtros, int $pagina, int $porPagina = 20): array {
+        $activacion = $this->soportaActivacion();
+        $where = [];
+        $params = [];
+        $q = trim((string)($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = '(nombre LIKE ? OR email LIKE ? OR telefono LIKE ?)';
+            $like = '%' . $q . '%';
+            array_push($params, $like, $like, $like);
+        }
+        $rol = (string)($filtros['rol'] ?? '');
+        if (in_array($rol, ['admin', 'cliente'], true)) {
+            $where[] = 'rol = ?';
+            $params[] = $rol;
+        }
+        $estado = (string)($filtros['estado'] ?? '');
+        if ($activacion && in_array($estado, ['activo', 'inactivo'], true)) {
+            $where[] = 'activo = ?';
+            $params[] = $estado === 'activo' ? 1 : 0;
+        }
+        $sqlWhere = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+
+        $total = (int)($this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla}{$sqlWhere}", $params)['total'] ?? 0);
+        $porPagina = max(1, min(100, $porPagina));
+        $offset = (max(1, $pagina) - 1) * $porPagina;
+        $colActivo = $activacion ? 'activo' : '1 AS activo';
+        $filas = $this->select(
+            "SELECT id, nombre, email, telefono, rol, {$colActivo}, google_id, created_at
+             FROM {$this->tabla}{$sqlWhere}
+             ORDER BY id DESC
+             LIMIT {$porPagina} OFFSET {$offset}",
+            $params
+        );
+        return ['filas' => $filas, 'total' => $total];
+    }
+
+    /**
+     * ¿La cuenta está activa? Sin la migración 021 todas las cuentas se consideran activas.
+     */
+    public function estaActivo(int $id): bool {
+        if (!$this->soportaActivacion()) {
+            return true;
+        }
+        $row = $this->selectOne("SELECT activo FROM {$this->tabla} WHERE id = ? LIMIT 1", [$id]);
+        return $row === null || (int)$row['activo'] === 1;
+    }
+
+    /**
+     * Activa o desactiva una cuenta (no borra datos).
+     */
+    public function cambiarActivo(int $id, bool $activo): bool {
+        if (!$this->soportaActivacion()) {
+            return false;
+        }
+        return $this->execute("UPDATE {$this->tabla} SET activo = ?, updated_at = NOW() WHERE id = ?", [$activo ? 1 : 0, $id]);
+    }
+
+    /**
+     * Cantidad de administradores con la cuenta activa (para no dejar el panel sin acceso).
+     */
+    public function contarAdminsActivos(): int {
+        $extra = $this->soportaActivacion() ? ' AND activo = 1' : '';
+        $res = $this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla} WHERE rol = 'admin'{$extra}");
+        return (int)($res['total'] ?? 0);
+    }
+
+    /**
      * Busca un usuario por su ID primario
      *
      * @param int $id

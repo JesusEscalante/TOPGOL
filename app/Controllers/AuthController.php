@@ -71,6 +71,12 @@ class AuthController extends Controller {
 
         $modeloUsuario->limpiarIntentos($email);
 
+        // RF15: una cuenta desactivada por el administrador no puede entrar
+        if (!$modeloUsuario->estaActivo((int)$usuario['id'])) {
+            sessionFlash('error', 'Tu cuenta está desactivada. Comunícate con TOP GOL para reactivarla.', 'danger');
+            $this->redirect('/login');
+        }
+
         // Seguridad: Regenerar ID de sesión para prevenir Session Fixation
         session_regenerate_id(true);
 
@@ -281,6 +287,12 @@ class AuthController extends Controller {
             }
 
             $usuario = $modeloUsuario->obtenerPorId($nuevoId);
+        }
+
+        // RF15: una cuenta desactivada por el administrador no puede entrar (tampoco con Google)
+        if (!$modeloUsuario->estaActivo((int)$usuario['id'])) {
+            sessionFlash('error', 'Tu cuenta está desactivada. Comunícate con TOP GOL para reactivarla.', 'danger');
+            $this->redirect('/login');
         }
 
         // Iniciar sesión

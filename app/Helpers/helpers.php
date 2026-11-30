@@ -897,6 +897,28 @@ function whatsappNegocioUrl(string $texto): ?string {
 }
 
 /**
+ * Neutraliza una celda antes de exportarla a CSV (anti CSV / Formula Injection, RF15 y RF21).
+ * Excel y LibreOffice ejecutan como fórmula el texto que empieza con = + - @ (o tabulador / retorno);
+ * se antepone una comilla simple para que se muestre como texto. Los números (por ejemplo -12.50) no se tocan.
+ */
+function csvCeldaSegura(mixed $valor): mixed {
+    if (!is_string($valor) || strlen($valor) < 2 || is_numeric($valor)) { // un '-' suelto no es fórmula
+        return $valor;
+    }
+    return in_array($valor[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $valor : $valor;
+}
+
+/**
+ * Aplica csvCeldaSegura() a toda una fila antes de fputcsv().
+ *
+ * @param array<int|string, mixed> $fila
+ * @return array<int|string, mixed>
+ */
+function csvFilaSegura(array $fila): array {
+    return array_map('csvCeldaSegura', $fila);
+}
+
+/**
  * Registra una operación sensible en la bitácora de auditoría administrativa (RF32).
  *
  * @param string $modulo Módulo funcional ('reservas', 'pagos', 'canchas', 'productos', 'inventario', 'categorias', 'ventas', 'espacios', 'auth')

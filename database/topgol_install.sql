@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS `usuarios` (
   `password`    VARCHAR(255) DEFAULT NULL,
   `telefono`    VARCHAR(20) DEFAULT NULL,
   `rol`         ENUM('admin','cliente') NOT NULL DEFAULT 'cliente',
+  `activo`      TINYINT(1) NOT NULL DEFAULT 1,
   `google_id`   VARCHAR(255) DEFAULT NULL,
   `avatar`      VARCHAR(500) DEFAULT NULL,
   `created_at`  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
