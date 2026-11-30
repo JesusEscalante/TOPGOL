@@ -430,4 +430,82 @@ class Usuario extends Model {
             [$tokenHash]
         );
     }
+
+    /**
+     * RF19: limpieza de tokens vencidos o ya usados y de pedidos viejos (más de 24 h).
+     * Se ejecuta en cada pedido, así no hace falta una tarea programada.
+     */
+    public function purgarRecuperaciones(): void {
+        $this->execute("DELETE FROM password_resets WHERE expires_at <= NOW() OR used_at IS NOT NULL");
+        if ($this->soportaLimiteRecuperacion()) {
+            $this->execute("DELETE FROM password_reset_solicitudes WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)");
+        }
+    }
+
+    /**
+     * ¿Ya se aplicó la migración 025 (password_reset_solicitudes)? Se consulta una vez por petición.
+     */
+    public function soportaLimiteRecuperacion(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW TABLES LIKE 'password_reset_solicitudes'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * RF19: ¿este pedido supera algún límite? Se cuenta por pedidos (exista o no el correo),
+     * así el mensaje no revela qué correos están registrados.
+     *
+     * @return string|null Motivo para mostrar al usuario, o null si puede pedir el enlace.
+     */
+    public function limiteRecuperacion(string $email, string $ip): ?string {
+        if (!$this->soportaLimiteRecuperacion()) {
+            return null;
+        }
+        $email = strtolower(trim($email));
+        $espera = defined('PASSWORD_RESET_ESPERA_SEGUNDOS') ? (int)PASSWORD_RESET_ESPERA_SEGUNDOS : 60;
+        $maxCorreo = defined('PASSWORD_RESET_MAX_POR_CORREO') ? (int)PASSWORD_RESET_MAX_POR_CORREO : 3;
+        $maxIp = defined('PASSWORD_RESET_MAX_POR_IP') ? (int)PASSWORD_RESET_MAX_POR_IP : 10;
+        $ventana = defined('PASSWORD_RESET_VENTANA_MINUTOS') ? (int)PASSWORD_RESET_VENTANA_MINUTOS : 60;
+
+        $porCorreo = $this->selectOne(
+            "SELECT COUNT(*) AS total, COALESCE(MAX(created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)), 0) AS reciente
+             FROM password_reset_solicitudes WHERE email = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)",
+            [$espera, $email, $ventana]
+        );
+        if ((int)($porCorreo['reciente'] ?? 0) === 1) {
+            return "Ya se pidió un enlace para este correo hace menos de {$espera} segundos. Revisa tu bandeja (y la carpeta de spam) antes de pedir otro.";
+        }
+        if ((int)($porCorreo['total'] ?? 0) >= $maxCorreo) {
+            return "Se alcanzó el máximo de {$maxCorreo} pedidos para este correo. Intenta de nuevo en {$ventana} minutos.";
+        }
+        if ($ip !== '') {
+            $porIp = $this->selectOne(
+                "SELECT COUNT(*) AS total FROM password_reset_solicitudes WHERE ip_address = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)",
+                [$ip, $ventana]
+            );
+            if ((int)($porIp['total'] ?? 0) >= $maxIp) {
+                return "Demasiados pedidos de recuperación desde tu conexión. Intenta de nuevo en {$ventana} minutos.";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * RF19: deja constancia del pedido (para los límites por correo e IP).
+     */
+    public function registrarSolicitudRecuperacion(string $email, string $ip): void {
+        if (!$this->soportaLimiteRecuperacion()) {
+            return;
+        }
+        $this->execute(
+            "INSERT INTO password_reset_solicitudes (email, ip_address, created_at) VALUES (?, ?, NOW())",
+            [mb_substr(strtolower(trim($email)), 0, 100), $ip !== '' ? mb_substr($ip, 0, 45) : null]
+        );
+    }
 }

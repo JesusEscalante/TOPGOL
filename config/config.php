@@ -81,6 +81,11 @@ define('LOGIN_VENTANA_IP_MINUTOS', 15);
 
 // Tiempo de expiración del enlace de recuperación de contraseña por correo (minutos).
 define('PASSWORD_RESET_EXPIRA_MINUTOS', 30);
+// RF19: límites de pedidos de recuperación (frenan el abuso del envío de correos).
+define('PASSWORD_RESET_ESPERA_SEGUNDOS', 60);      // espera mínima entre dos pedidos del mismo correo
+define('PASSWORD_RESET_MAX_POR_CORREO', 3);        // pedidos por correo dentro de la ventana
+define('PASSWORD_RESET_MAX_POR_IP', 10);           // pedidos por IP (cualquier correo) dentro de la ventana
+define('PASSWORD_RESET_VENTANA_MINUTOS', 60);
 
 // Vencimiento de la reserva pendiente: minutos que el cliente tiene para subir el
 // comprobante antes de que la reserva se cancele sola y libere el horario.

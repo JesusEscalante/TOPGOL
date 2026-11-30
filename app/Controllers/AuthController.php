@@ -352,6 +352,17 @@ class AuthController extends Controller {
         }
 
         $modeloUsuario = new Usuario();
+
+        // RF19: limpiar tokens vencidos/usados y aplicar límites por correo e IP antes de enviar nada
+        $modeloUsuario->purgarRecuperaciones();
+        $ipCliente = (new \App\Models\Auditoria())->obtenerIpCliente();
+        $motivoLimite = $modeloUsuario->limiteRecuperacion($email, $ipCliente);
+        if ($motivoLimite !== null) {
+            sessionFlash('error', $motivoLimite, 'warning');
+            $this->redirect('/forgot-password');
+        }
+        $modeloUsuario->registrarSolicitudRecuperacion($email, $ipCliente);
+
         $usuario = $modeloUsuario->obtenerPorEmail($email);
         $expiraMin = defined('PASSWORD_RESET_EXPIRA_MINUTOS') ? (int)PASSWORD_RESET_EXPIRA_MINUTOS : 30;
 
