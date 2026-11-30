@@ -1565,6 +1565,15 @@ class ReservaController extends Controller {
         }
 
         $reservaId = (int)$id;
+        $st = \App\Config\Database::getConnection()->prepare("SELECT COUNT(*) FROM auditoria_logs WHERE entidad='reserva' AND entidad_id=? AND accion='reprogramar'");
+        $st->execute([$reservaId]);
+        if ((int)$st->fetchColumn() >= 2) {
+            $err = 'Esta reserva ya fue reprogramada 2 veces. No se permiten más cambios.';
+            if ($this->isAjax()) { $this->json(['ok' => false, 'error' => $err], 400); }
+            sessionFlash('error', $err, 'danger');
+            $this->redirect($_SERVER['HTTP_REFERER'] ?? '/mis-reservas/' . $reservaId);
+            return;
+        }
         $nuevaCanchaId = (int)($_POST['cancha_id'] ?? 0);
         $nuevaFecha = trim((string)($_POST['fecha'] ?? ''));
         $nuevaHoraInicio = trim((string)($_POST['hora_inicio'] ?? ''));
@@ -1641,6 +1650,12 @@ class ReservaController extends Controller {
 
         $reservaId = (int)$id;
         $resultado = trim((string)($_POST['contacto_resultado'] ?? 'contacto_realizado'));
+        $plantillas = [
+            'recordatorio' => 'Recordatorio: su reserva está próxima. Confirme su asistencia.',
+            'verificacion_pendiente' => 'Su comprobante está en revisión. Le avisaremos cuando se confirme.',
+            'reprogramacion' => 'Su reserva fue reprogramada. Revise los nuevos datos.',
+        ];
+        $resultado = $plantillas[$resultado] ?? $resultado;
 
         $admin = currentUser();
         $adminId = $admin ? (int)$admin['id'] : null;
