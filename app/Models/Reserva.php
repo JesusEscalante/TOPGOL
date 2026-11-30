@@ -23,8 +23,13 @@ class Reserva extends Model {
      * @param bool $incluirDemo Si es falso, aísla reservas marcadas como demo
      * @return array<int, array<string, mixed>>
      */
-    public function obtenerTodas(bool $incluirDemo = true): array {
-        $whereDemo = $incluirDemo ? '' : ' WHERE r.es_demo = 0';
+    public function obtenerTodas(bool $incluirDemo = true, ?string $desde = null, ?string $hasta = null, int $limite = 0): array {
+        $cond = [];
+        $params = [];
+        if (!$incluirDemo) { $cond[] = 'r.es_demo = 0'; }
+        if ($desde !== null) { $cond[] = 'r.fecha >= ?'; $params[] = $desde; }
+        if ($hasta !== null) { $cond[] = 'r.fecha <= ?'; $params[] = $hasta; }
+        $whereDemo = $cond ? ' WHERE ' . implode(' AND ', $cond) : '';
         $sql = "SELECT r.*,
                        u.nombre AS usuario_nombre,
                        u.email AS usuario_email,
@@ -38,8 +43,9 @@ class Reserva extends Model {
                 INNER JOIN usuarios u ON r.usuario_id = u.id
                 INNER JOIN canchas c ON r.cancha_id = c.id{$whereDemo}
                 ORDER BY r.fecha DESC, r.hora_inicio DESC";
+        if ($limite > 0) { $sql .= " LIMIT {$limite}"; }
 
-        return $this->select($sql);
+        return $this->select($sql, $params);
     }
 
     /**

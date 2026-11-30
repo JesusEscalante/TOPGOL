@@ -212,7 +212,6 @@ class ReservaController extends Controller {
                 $this->volverConDatos($canchaId, $post);
                 return;
             }
-
             if ($clienteId > 0) {
                 $modeloUsuarioTmp = new \App\Models\Usuario();
                 $cliente = $modeloUsuarioTmp->obtenerPorId($clienteId);
@@ -505,8 +504,10 @@ class ReservaController extends Controller {
             $filtroAsistencia = '';
         }
 
+        $desde = trim($_GET['desde'] ?? date('Y-m-d', strtotime('-365 days')));
+        $hasta = trim($_GET['hasta'] ?? date('Y-m-d', strtotime('+365 days')));
         $modeloReserva = new Reserva();
-        $todas = $modeloReserva->obtenerTodas();
+        $todas = $modeloReserva->obtenerTodas(true, $desde, $hasta, 200);
 
         // Contadores de los botones (un evento de varias canchas cuenta una vez)
         $conteos = ['hoy' => 0, 'verificar' => 0, 'confirmadas' => 0, 'pendientes' => 0, 'todas' => 0];
@@ -804,8 +805,9 @@ class ReservaController extends Controller {
         $modeloCancha = new Cancha();
         $canchas = $modeloCancha->obtenerTodas();
 
+        $lunes = date('Y-m-d', strtotime($ref . ' -' . (date('N', strtotime($ref)) - 1) . ' days'));
         $modeloReserva = new Reserva();
-        $todas = $modeloReserva->obtenerTodas();
+        $todas = $modeloReserva->obtenerTodas(true, $vista === 'dia' ? $ref : $lunes, $vista === 'dia' ? $ref : date('Y-m-d', strtotime($lunes . ' +6 days')));
 
         $horas = [];
         for ($h = 7; $h <= 23; $h++) {
