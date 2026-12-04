@@ -191,11 +191,12 @@ $titulosTab = [
                         <th>Monto cobrado</th>
                         <th>Registrado por</th>
                         <th>Notas</th>
+                        <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($historialTransacciones)): ?>
-                        <tr><td colspan="9" class="text-center text-muted py-4">No se encontraron movimientos con los filtros indicados.</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-4">No se encontraron movimientos con los filtros indicados.</td></tr>
                     <?php else: ?>
                         <?php foreach ($historialTransacciones as $p): ?>
                             <tr>
@@ -239,6 +240,14 @@ $titulosTab = [
                                 </td>
                                 <td>
                                     <small class="text-muted"><?= htmlspecialchars((string)($p['notas'] ?? '—')) ?></small>
+                                </td>
+                                <td class="text-end">
+                                    <?php if ($p['estado'] === 'verificado'): ?>
+                                        <form method="POST" action="<?= url('/admin/pago/anular/' . (int)$p['id']) ?>" onsubmit="return confirm('¿Anular este cobro? Se asentará un contra-asiento sin borrar el original.');">
+                                            <?= csrf_field() ?>
+                                            <button class="btn-accion peligro" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i> Anular</button>
+                                        </form>
+                                    <?php else: ?><small class="text-muted"><?= htmlspecialchars((string)$p['estado']) ?></small><?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -389,7 +398,7 @@ $titulosTab = [
                 <p class="mb-2" id="rechazarTexto"></p>
                 <div class="alert alert-warning py-2 small">La reserva se cancelará y el horario quedará libre.</div>
                 <label for="rechazarMotivo" class="form-label fw-bold small">Motivo del rechazo <span class="text-danger">*</span></label>
-                <textarea class="form-control" id="rechazarMotivo" name="motivo" rows="2" required minlength="3" maxlength="300" placeholder="Ej: El monto no coincide con el adelanto"></textarea>
+                <select class="form-select" id="rechazarMotivo" name="motivo" required><option value="">Seleccione el motivo</option><option value="monto incompleto">Monto incompleto</option><option value="imagen ilegible">Imagen ilegible</option><option value="operación inexistente">Operación inexistente</option></select>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">No rechazar</button>

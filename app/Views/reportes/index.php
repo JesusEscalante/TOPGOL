@@ -668,6 +668,9 @@ $fmtNum   = static fn(float $n): string => number_format($n, 2);
     $pTicket = (float)$reporteProductos['ticket_promedio'];
     $pPvp = (float)$reporteProductos['valor_inventario_pvp'];
     $pBajoConteo = (int)$reporteProductos['conteo_stock_bajo'];
+    $pAgotados = (int)($reporteProductos['conteo_agotados'] ?? 0);              // RF18
+    $pBajoMinimo = (int)($reporteProductos['conteo_bajo_minimo'] ?? $pBajoConteo);
+    $pCosto = $reporteProductos['valor_costo'] ?? ['disponible' => false];
     ?>
 
     <?php if ($incluirDemo): ?>
@@ -687,6 +690,9 @@ $fmtNum   = static fn(float $n): string => number_format($n, 2);
     <div class="banner-aviso">
         <i class="bi bi-info-circle-fill me-2"></i>
         <strong>Aviso Contable:</strong> La valorización de existencias se calcula estrictamente a <strong>Precio de Venta al Público (PVP)</strong> de acuerdo con el catálogo vigente. No representa costo de adquisición de inventario ni margen de ganancia bruta, garantizando transparencia financiera.
+        <?php if (!empty($pCosto['disponible'])): ?>
+            La valorización <strong>a costo</strong> solo incluye los productos que tienen registrado su costo unitario de compra.
+        <?php endif; ?>
     </div>
 
     <!-- KPIs de Productos -->
@@ -721,6 +727,9 @@ $fmtNum   = static fn(float $n): string => number_format($n, 2);
                     <div class="rep-kpi-lbl">Valor de Existencias (PVP)</div>
                     <div class="rep-kpi-val text-dark"><?= $fmtSoles($pPvp) ?></div>
                 </div>
+                <?php if (!empty($pCosto['disponible'])): ?>
+                    <div class="small text-muted mt-1">A costo: <strong><?= $fmtSoles((float)$pCosto['total']) ?></strong> · margen potencial <?= $fmtSoles((float)$pCosto['margen']) ?><?= (int)$pCosto['sin_costo'] > 0 ? ' · ' . (int)$pCosto['sin_costo'] . ' sin costo' : '' ?></div>
+                <?php endif; ?>
                 <div class="rep-kpi-foot d-flex justify-content-between">
                     <span>PVP Catálogo</span>
                     <a href="<?= url('/admin/productos') ?>" class="small text-decoration-none fw-bold">Ver stock →</a>
@@ -730,11 +739,11 @@ $fmtNum   = static fn(float $n): string => number_format($n, 2);
         <div class="col-sm-6 col-xl-3">
             <div class="rep-kpi-card">
                 <div>
-                    <div class="rep-kpi-lbl">Stock Bajo / Agotados</div>
-                    <div class="rep-kpi-val <?= $pBajoConteo > 0 ? 'text-danger' : 'text-success' ?>"><?= $pBajoConteo ?></div>
+                    <div class="rep-kpi-lbl">Agotados · Bajo mínimo</div>
+                    <div class="rep-kpi-val <?= $pBajoConteo > 0 ? 'text-danger' : 'text-success' ?>"><?= $pAgotados ?> <span style="color:#94a3b8;font-size:1rem;">·</span> <span style="color:#b45309;"><?= $pBajoMinimo ?></span></div>
                 </div>
                 <div class="rep-kpi-foot d-flex justify-content-between">
-                    <span>Ítems por reabastecer</span>
+                    <span><?= $pAgotados ?> sin stock · <?= $pBajoMinimo ?> por reponer</span>
                     <a href="<?= url('/admin/inventario') ?>" class="small text-decoration-none fw-bold">Kardex →</a>
                 </div>
             </div>

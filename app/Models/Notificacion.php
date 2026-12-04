@@ -25,6 +25,19 @@ class Notificacion extends Model {
         return (int)($res['total'] ?? 0);
     }
 
+    /**
+     * Resumen en UNA consulta: último id y cantidad sin leer (RF16, para saber si hubo cambios).
+     *
+     * @return array{ultimo: int, no_leidas: int}
+     */
+    public function resumen(int $usuarioId): array {
+        $res = $this->selectOne(
+            "SELECT COALESCE(MAX(id), 0) AS ultimo, COALESCE(SUM(leida = 0), 0) AS no_leidas FROM {$this->tabla} WHERE usuario_id = ?",
+            [$usuarioId]
+        );
+        return ['ultimo' => (int)($res['ultimo'] ?? 0), 'no_leidas' => (int)($res['no_leidas'] ?? 0)];
+    }
+
     public function listar(int $usuarioId, int $limite = 20): array {
         $sql = "SELECT * FROM {$this->tabla} WHERE usuario_id = ? ORDER BY id DESC LIMIT {$limite}";
         return $this->select($sql, [$usuarioId]);

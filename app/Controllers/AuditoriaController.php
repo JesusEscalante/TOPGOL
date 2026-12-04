@@ -32,7 +32,16 @@ class AuditoriaController extends Controller
         ];
 
         $modelo = new Auditoria();
-        $registros = $modelo->obtenerListado($filtros, 300);
+        // RF21: paginación en SQL (antes se traían hasta 300 filas de golpe)
+        $porPagina = 50;
+        $pagina = max(1, (int)($_GET['pagina'] ?? 1));
+        $resultado = $modelo->obtenerListadoPaginado($filtros, $pagina, $porPagina);
+        $totalPaginas = max(1, (int)ceil($resultado['total'] / $porPagina));
+        if ($pagina > $totalPaginas) {
+            $pagina = $totalPaginas;
+            $resultado = $modelo->obtenerListadoPaginado($filtros, $pagina, $porPagina);
+        }
+        $registros = $resultado['filas'];
         $estadisticas = $modelo->obtenerEstadisticas();
         $usuariosActivos = $modelo->obtenerUsuariosConActividad();
 
@@ -43,6 +52,9 @@ class AuditoriaController extends Controller
             'estadisticas'    => $estadisticas,
             'usuariosActivos' => $usuariosActivos,
             'filtros'         => $filtros,
+            'pagina'          => $pagina,
+            'totalPaginas'    => $totalPaginas,
+            'totalRegistros'  => $resultado['total'],
         ], false);
     }
 
@@ -77,7 +89,7 @@ class AuditoriaController extends Controller
         // BOM UTF-8 para correcta lectura de tildes en Microsoft Excel
         fwrite($out, "\xEF\xBB\xBF");
 
-        fputcsv($out, [
+        fputcsv($out, csvFilaSegura([
             'ID',
             'Fecha y Hora',
             'Usuario ID',
@@ -90,10 +102,10 @@ class AuditoriaController extends Controller
             'Descripción',
             'IP',
             'Datos Adicionales (JSON)',
-        ]);
+        ])); // RF21: celdas neutralizadas (anti CSV Injection)
 
         foreach ($registros as $r) {
-            fputcsv($out, [
+            fputcsv($out, csvFilaSegura([
                 $r['id'],
                 $r['created_at'],
                 $r['usuario_id'] ?? '',
@@ -106,7 +118,7 @@ class AuditoriaController extends Controller
                 $r['descripcion'],
                 $r['ip_address'] ?? '',
                 $r['datos_json'] ?? '',
-            ]);
+            ])); // RF21: celdas neutralizadas (anti CSV Injection)
         }
 
         fclose($out);

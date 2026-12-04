@@ -123,6 +123,11 @@ class PagoController extends Controller {
             };
         }));
 
+        if ($tab === 'revision') {
+            usort($items, static fn($a, $b) => [$a['fecha'], $a['hora_inicio']] <=> [$b['fecha'], $b['hora_inicio']]);
+            $items = array_slice($items, 0, 50);
+        }
+
         // Historial de transacciones si la pestaña activa es historial
         $historialTransacciones = [];
         if ($tab === 'historial') {
@@ -162,6 +167,15 @@ class PagoController extends Controller {
             'montoPendiente'         => $montoPendiente,
             'incluirDemo'            => $incluirDemo,
         ], false);
+    }
+
+    public function anular(string|int $id): void {
+        $this->requireAdmin();
+        $this->validateCsrf();
+        $res = (new Pago())->anularCobro((int)$id, (int)($_SESSION['usuario_id'] ?? 0));
+        if ($res['ok']) { auditar('pagos', 'anular_cobro', "Anuló el cobro #{$id}", 'pago', $id, ['id' => $id]); }
+        sessionFlash($res['ok'] ? 'mensaje' : 'error', $res['mensaje'] ?? $res['error'], $res['ok'] ? 'success' : 'danger');
+        $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/pagos?tab=historial');
     }
 
     /**
@@ -274,6 +288,7 @@ class PagoController extends Controller {
         $grupo = trim((string)($_POST['evento_grupo'] ?? ''));
 
         $modeloReserva = new Reserva();
+        $antesPago = $modeloReserva->obtenerPorId($idReserva) ?? []; // RF21
 
         if (!empty($grupo)) {
             $ok = $modeloReserva->actualizarEstadoPagoGrupo($grupo, 'verificado', $adminId);
@@ -303,7 +318,8 @@ class PagoController extends Controller {
                 "Verificó comprobante de pago para " . ($grupo !== '' ? "evento {$grupo}" : "reserva #{$idReserva}"),
                 $grupo !== '' ? 'evento' : 'reserva',
                 $grupo !== '' ? $grupo : $idReserva,
-                ['horario_tomado' => $horarioTomado]
+                ['horario_tomado' => $horarioTomado,
+                 'cambios' => cambiosAuditoria($antesPago, $modeloReserva->obtenerPorId($idReserva) ?? [], ['pago_estado', 'estado'])] // RF21
             );
         }
 
@@ -341,7 +357,7 @@ class PagoController extends Controller {
         $motivo = trim((string)($_POST['motivo'] ?? ''));
 
         // El rechazo cancela la reserva: el motivo es obligatorio y queda en las observaciones de la reserva
-        if (mb_strlen($motivo) < 3) {
+        if (!in_array($motivo, ['monto incompleto', 'imagen ilegible', 'operación inexistente'], true)) {
             if ($this->isAjax()) { $this->json(['ok' => false, 'error' => 'Escribe el motivo del rechazo.'], 400); }
             sessionFlash('error', 'Escribe el motivo del rechazo para poder rechazar el comprobante.', 'warning');
             $this->redirect($_SERVER['HTTP_REFERER'] ?? '/admin/pagos');
@@ -349,6 +365,7 @@ class PagoController extends Controller {
         }
 
         $modeloReserva = new Reserva();
+        $antesPago = $modeloReserva->obtenerPorId($idReserva) ?? []; // RF21
 
         if (!empty($grupo)) {
             $ok = $modeloReserva->actualizarEstadoPagoGrupo($grupo, 'rechazado', $adminId);
@@ -373,7 +390,8 @@ class PagoController extends Controller {
                 "Rechazó comprobante y canceló " . ($grupo !== '' ? "evento {$grupo}" : "reserva #{$idReserva}") . ". Motivo: {$motivo}",
                 $grupo !== '' ? 'evento' : 'reserva',
                 $grupo !== '' ? $grupo : $idReserva,
-                ['motivo' => $motivo]
+                ['motivo' => $motivo,
+                 'cambios' => cambiosAuditoria($antesPago, $modeloReserva->obtenerPorId($idReserva) ?? [], ['pago_estado', 'estado'])] // RF21
             );
         }
 

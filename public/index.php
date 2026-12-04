@@ -91,6 +91,8 @@ $router->get('/admin/caja', 'PagoController@caja', ['admin']);
 $router->post('/admin/pago/registrar', 'PagoController@registrarCobro', ['admin']);
 $router->post('/admin/pago/verificar/{id}', 'PagoController@verificar', ['admin']);
 $router->post('/admin/pago/rechazar/{id}', 'PagoController@rechazar', ['admin']);
+$router->post('/admin/pago/anular/{id}', 'PagoController@anular', ['admin']);
+$router->post('/admin/ventas/anular/{id}', 'VentaController@anular', ['admin']);
 
 // Panel Administrador - Productos (Catálogo)
 $router->get('/admin/productos', 'ProductoController@index', ['admin']);
@@ -132,8 +134,13 @@ $router->get('/api/cancha/disponibilidad', 'ReservaController@checkAvailability'
 // Panel Administrativo y Usuarios
 $router->get('/admin/dashboard', 'UsuarioController@dashboard', ['admin']);
 $router->get('/admin/usuarios', 'UsuarioController@index', ['admin']);
+$router->post('/admin/usuarios/estado/{id}', 'UsuarioController@cambiarEstado', ['admin']);
 $router->get('/admin/auditoria', 'AuditoriaController@index', ['admin']);
 $router->get('/admin/auditoria/exportar', 'AuditoriaController@exportar', ['admin']);
+// RF20: bitácora de correos enviados al cliente y reintentos
+$router->get('/admin/correos', 'CorreoController@index', ['admin']);
+$router->post('/admin/correos/reintentar-fallidos', 'CorreoController@reintentarFallidos', ['admin']);
+$router->post('/admin/correos/reintentar/{id}', 'CorreoController@reintentar', ['admin']);
 $router->get('/admin/reportes', 'ReporteController@index', ['admin']);
 $router->get('/admin/reportes/exportar', 'ReporteController@exportar', ['admin']);
 

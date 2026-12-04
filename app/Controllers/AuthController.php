@@ -50,6 +50,13 @@ class AuthController extends Controller {
         }
 
         $modeloUsuario = new Usuario();
+        // RF17: IP del cliente con la misma regla que la bitácora (REMOTE_ADDR primero)
+        $ipCliente = (new \App\Models\Auditoria())->obtenerIpCliente();
+
+        if ($modeloUsuario->bloqueoIpVigente($ipCliente) !== null) {
+            sessionFlash('error', 'Demasiados intentos fallidos desde tu conexión. Espera unos minutos e intenta de nuevo.', 'danger');
+            $this->redirect('/login');
+        }
 
         if ($modeloUsuario->bloqueoVigente($email) !== null) {
             sessionFlash('error', 'Cuenta bloqueada temporalmente por demasiados intentos fallidos. Intenta de nuevo en unos minutos.', 'danger');
@@ -59,7 +66,8 @@ class AuthController extends Controller {
         $usuario = $modeloUsuario->obtenerPorEmail($email);
 
         if (!$usuario || !password_verify($password, $usuario['password'])) {
-            $n = $modeloUsuario->registrarFallo($email);
+            $n = $modeloUsuario->registrarFallo($email, $ipCliente);
+            $modeloUsuario->registrarFalloIp($ipCliente);
             $max = defined('LOGIN_MAX_INTENTOS') ? (int)LOGIN_MAX_INTENTOS : 5;
             $rest = $max - $n;
             $msg = $rest > 0
@@ -70,6 +78,12 @@ class AuthController extends Controller {
         }
 
         $modeloUsuario->limpiarIntentos($email);
+
+        // RF15: una cuenta desactivada por el administrador no puede entrar
+        if (!$modeloUsuario->estaActivo((int)$usuario['id'])) {
+            sessionFlash('error', 'Tu cuenta está desactivada. Comunícate con TOP GOL para reactivarla.', 'danger');
+            $this->redirect('/login');
+        }
 
         // Seguridad: Regenerar ID de sesión para prevenir Session Fixation
         session_regenerate_id(true);
@@ -283,6 +297,12 @@ class AuthController extends Controller {
             $usuario = $modeloUsuario->obtenerPorId($nuevoId);
         }
 
+        // RF15: una cuenta desactivada por el administrador no puede entrar (tampoco con Google)
+        if (!$modeloUsuario->estaActivo((int)$usuario['id'])) {
+            sessionFlash('error', 'Tu cuenta está desactivada. Comunícate con TOP GOL para reactivarla.', 'danger');
+            $this->redirect('/login');
+        }
+
         // Iniciar sesión
         session_regenerate_id(true);
         $_SESSION['usuario_id'] = (int)$usuario['id'];
@@ -332,6 +352,17 @@ class AuthController extends Controller {
         }
 
         $modeloUsuario = new Usuario();
+
+        // RF19: limpiar tokens vencidos/usados y aplicar límites por correo e IP antes de enviar nada
+        $modeloUsuario->purgarRecuperaciones();
+        $ipCliente = (new \App\Models\Auditoria())->obtenerIpCliente();
+        $motivoLimite = $modeloUsuario->limiteRecuperacion($email, $ipCliente);
+        if ($motivoLimite !== null) {
+            sessionFlash('error', $motivoLimite, 'warning');
+            $this->redirect('/forgot-password');
+        }
+        $modeloUsuario->registrarSolicitudRecuperacion($email, $ipCliente);
+
         $usuario = $modeloUsuario->obtenerPorEmail($email);
         $expiraMin = defined('PASSWORD_RESET_EXPIRA_MINUTOS') ? (int)PASSWORD_RESET_EXPIRA_MINUTOS : 30;
 

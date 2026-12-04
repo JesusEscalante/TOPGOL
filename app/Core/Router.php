@@ -148,6 +148,14 @@ class Router {
      * @param array<int, string> $middlewares
      */
     private function ejecutarMiddlewares(array $middlewares): void {
+        // RF15: si el administrador desactivó la cuenta, la sesión abierta se cierra aquí
+        if (isLoggedIn() && array_intersect($middlewares, ['auth', 'admin'])
+            && !(new \App\Models\Usuario())->estaActivo((int)$_SESSION['usuario_id'])) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+            sessionFlash('error', 'Tu cuenta está desactivada. Comunícate con TOP GOL para reactivarla.', 'danger');
+            redirect('/login');
+        }
         foreach ($middlewares as $mw) {
             if ($mw === 'auth') {
                 if (!isLoggedIn()) {

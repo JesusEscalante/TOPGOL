@@ -195,6 +195,7 @@ class CanchaController extends Controller {
         }
 
         $modeloCancha = new Cancha();
+        $antes = $modeloCancha->obtenerPorId($idCancha) ?? [];
         $actualizado = $modeloCancha->actualizar($idCancha, [
             'nombre'      => $nombre,
             'descripcion' => $descripcion,
@@ -207,8 +208,10 @@ class CanchaController extends Controller {
         ]);
 
         if ($actualizado) {
+            $despues = $modeloCancha->obtenerPorId($idCancha) ?? [];
             auditar('canchas', 'actualizar', "Actualizó la cancha '{$nombre}' (#{$idCancha}, S/ {$precioHora}/h)", 'cancha', $idCancha, [
-                'nombre' => $nombre, 'precio_hora' => $precioHora, 'capacidad' => $capacidad, 'tipo' => $tipo, 'estado' => $estado
+                'nombre' => $nombre, 'precio_hora' => $precioHora, 'precio_hora_anterior' => $antes['precio_hora'] ?? null, 'capacidad' => $capacidad, 'tipo' => $tipo, 'estado' => $estado, 'estado_anterior' => $antes['estado'] ?? null,
+                'cambios' => cambiosAuditoria($antes, $despues, ['nombre', 'precio_hora', 'estado', 'capacidad', 'tipo', 'iluminacion', 'techada', 'descripcion']), // RF21
             ]);
             sessionFlash('success', "Cancha '{$nombre}' actualizada exitosamente.", 'success');
         } else {
@@ -232,9 +235,17 @@ class CanchaController extends Controller {
             $this->redirect('/canchas');
         }
         $nuevo = $cancha['estado'] === 'disponible' ? 'mantenimiento' : 'disponible';
+        $st = \App\Config\Database::getConnection()->prepare("SELECT 1 FROM reservas WHERE cancha_id=? AND fecha>=CURDATE() AND estado IN ('pendiente','confirmada') LIMIT 1");
+        $st->execute([$idCancha]);
+        if ($nuevo === 'mantenimiento' && $st->fetchColumn()) {
+            sessionFlash('error', 'Hay reservas futuras activas. Reprográmalas o cancélalas antes de poner la cancha en mantenimiento.', 'warning');
+            $this->redirect('/canchas');
+            return;
+        }
         $modeloCancha->cambiarEstado($idCancha, $nuevo);
         auditar('canchas', 'cambiar_estado', "Cambió el estado de la cancha '{$cancha['nombre']}' a '{$nuevo}'", 'cancha', $idCancha, [
-            'estado_anterior' => $cancha['estado'], 'estado_nuevo' => $nuevo
+            'estado_anterior' => $cancha['estado'], 'estado_nuevo' => $nuevo,
+            'cambios' => ['estado' => ['antes' => $cancha['estado'], 'despues' => $nuevo]], // RF21
         ]);
         $msg = $nuevo === 'disponible' ? "Cancha '{$cancha['nombre']}' reactivada como disponible." : "Cancha '{$cancha['nombre']}' puesta en mantenimiento.";
         sessionFlash('success', $msg, 'success');

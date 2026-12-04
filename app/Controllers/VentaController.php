@@ -159,4 +159,13 @@ class VentaController extends Controller {
             'venta'     => $venta,
         ], false);
     }
+
+    public function anular(string|int $id): void {
+        $this->requireAdmin();
+        $this->validateCsrf();
+        $res = (new Venta())->anular((int)$id, (int)($_SESSION['usuario_id'] ?? 0));
+        if ($res['ok']) { auditar('ventas', 'anular_venta', "Anuló la venta #{$id}", 'venta', $id, ['id' => $id]); }
+        sessionFlash($res['ok'] ? 'mensaje' : 'error', $res['mensaje'] ?? $res['error'], $res['ok'] ? 'success' : 'danger');
+        $this->redirect('/admin/ventas/detalle/' . (int)$id);
+    }
 }

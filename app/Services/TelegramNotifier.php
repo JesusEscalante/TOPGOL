@@ -22,14 +22,28 @@ class TelegramNotifier
     private const API_URL = 'https://api.callmebot.com/text.php';
 
     private bool $enabled;
-    private string $user;
+    /** @var array<int, string> Destinatarios (RF16: uno o varios, por turno o por encargado) */
+    private array $users;
     private bool $debug;
 
     public function __construct()
     {
         $this->enabled = defined('TELEGRAM_ENABLED') ? (bool)TELEGRAM_ENABLED : false;
-        $this->user = defined('TELEGRAM_USER') ? trim((string)TELEGRAM_USER) : '';
+        $this->users = self::parsearDestinatarios(defined('TELEGRAM_USER') ? (string)TELEGRAM_USER : '');
         $this->debug = defined('TELEGRAM_DEBUG') ? (bool)TELEGRAM_DEBUG : false;
+    }
+
+    /**
+     * Convierte TELEGRAM_USER en una lista de destinatarios (RF16).
+     * Acepta uno solo ("@encargado") o varios separados por coma o punto y coma
+     * ("@turno_manana, @turno_noche"). Se quitan espacios, vacíos y repetidos.
+     *
+     * @return array<int, string>
+     */
+    public static function parsearDestinatarios(string $valor): array
+    {
+        $lista = array_map('trim', preg_split('/[,;]+/', $valor) ?: []);
+        return array_values(array_unique(array_filter($lista, static fn(string $u): bool => $u !== '')));
     }
 
     /**
@@ -37,15 +51,23 @@ class TelegramNotifier
      */
     public function isConfigured(): bool
     {
-        return $this->enabled && $this->user !== '';
+        return $this->enabled && $this->users !== [];
     }
 
     /**
-     * Envía un mensaje de texto a Telegram.
-     * Nunca lanza excepciones: los errores solo se registran en el log.
+     * @return array<int, string> Destinatarios configurados
+     */
+    public function destinatarios(): array
+    {
+        return $this->users;
+    }
+
+    /**
+     * Envía un mensaje de texto a Telegram a TODOS los destinatarios configurados (RF16).
+     * Si uno falla, se sigue con los demás. Nunca lanza excepciones: los errores solo se registran en el log.
      *
      * @param string $text Mensaje en texto plano (se codifica automáticamente)
-     * @return bool True si la API aceptó el mensaje
+     * @return bool True si al menos un destinatario recibió el mensaje
      */
     public function send(string $text): bool
     {
@@ -53,8 +75,20 @@ class TelegramNotifier
             return false;
         }
 
+        $alguno = false;
+        foreach ($this->users as $user) {
+            $alguno = $this->enviarA($user, $text) || $alguno;
+        }
+        return $alguno;
+    }
+
+    /**
+     * Envía el mensaje a un solo destinatario de CallMeBot.
+     */
+    protected function enviarA(string $user, string $text): bool
+    {
         $url = self::API_URL . '?' . http_build_query([
-            'user'    => $this->user,
+            'user'    => $user,
             'text'    => $text,
             'preview' => '1',   // fuerza la previsualización
         ]);
@@ -76,11 +110,11 @@ class TelegramNotifier
                 error_log('[TOP GOL][Telegram] HTTP ' . $httpCode . ' respuesta: ' . substr((string)$response, 0, 300));
             }
             if ($response === false || $httpCode !== 200) {
-                error_log("[TOP GOL][Telegram] Error HTTP {$httpCode}: {$error}");
+                error_log("[TOP GOL][Telegram] Error HTTP {$httpCode} ({$user}): {$error}");
                 return false;
             }
             if (is_string($response) && stripos($response, 'ERROR') !== false) {
-                error_log('[TOP GOL][Telegram] API respondió: ' . substr($response, 0, 200));
+                error_log("[TOP GOL][Telegram] API respondió ({$user}): " . substr($response, 0, 200));
                 return false;
             }
             return true;

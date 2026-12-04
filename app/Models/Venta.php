@@ -214,6 +214,32 @@ class Venta extends Model {
         }
     }
 
+    /** Anula una venta y devuelve el stock al kardex sin borrar el original. */
+    public function anular(int $id, int $adminId): array {
+        $this->beginTransaction();
+        try {
+            $v = $this->selectOne("SELECT estado FROM {$this->tabla} WHERE id=? FOR UPDATE", [$id]);
+            if (!$v || $v['estado'] !== 'completada') {
+                $this->rollBack();
+                return ['ok' => false, 'error' => 'La venta no existe o ya está anulada.'];
+            }
+            foreach ($this->select("SELECT producto_id, cantidad FROM venta_detalles WHERE venta_id=?", [$id]) as $d) {
+                $pid = (int)$d['producto_id'];
+                $cant = (int)$d['cantidad'];
+                $antes = (int)$this->query("SELECT stock FROM productos WHERE id=? FOR UPDATE", [$pid])->fetchColumn();
+                $nuevo = $antes + $cant;
+                $this->query("UPDATE productos SET stock=?, estado='disponible', updated_at=NOW() WHERE id=?", [$nuevo, $pid]);
+                (new MovimientoInventario())->registrar($pid, 'ajuste', $cant, $antes, $nuevo, $adminId, "Anulación de venta #{$id}");
+            }
+            $this->query("UPDATE {$this->tabla} SET estado='anulada', updated_at=NOW() WHERE id=?", [$id]);
+            $this->commit();
+            return ['ok' => true, 'mensaje' => "Venta #{$id} anulada y stock devuelto al kardex."];
+        } catch (\Throwable $e) {
+            $this->rollBack();
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
     /**
      * Obtiene una venta completa por ID con sus productos detallados
      */
@@ -423,6 +449,8 @@ class Venta extends Model {
         $modeloProd = new Producto();
         $valorInventarioPvp = round($modeloProd->valorizacion(), 2);
         $conteoStockBajo = $modeloProd->contarStockBajo();
+        $alertasStock = $modeloProd->contarAlertasStock();      // RF18: agotados y bajo mínimo por separado
+        $valorCosto = $modeloProd->valorizacionCosto();         // RF18: valorización a costo
         $productosStockBajo = $modeloProd->obtenerStockCritico(15);
 
         // 5. Movimientos de inventario del periodo (Kardex auditado)
@@ -455,6 +483,9 @@ class Venta extends Model {
             'ticket_promedio'        => $ticketProm,
             'valor_inventario_pvp'   => $valorInventarioPvp,
             'conteo_stock_bajo'      => $conteoStockBajo,
+            'conteo_agotados'        => $alertasStock['agotados'],
+            'conteo_bajo_minimo'     => $alertasStock['bajo_minimo'],
+            'valor_costo'            => $valorCosto,
             'productos_stock_bajo'   => $productosStockBajo,
             'demo_unidades'          => (int)($res['demo_unidades'] ?? 0),
             'demo_ingresos'          => round((float)($res['demo_ingresos'] ?? 0.0), 2),

@@ -59,7 +59,11 @@ $estCls = static fn(string $e): string => match ($e) {
     <div class="col-md-4">
         <div class="kpi">
             <span class="kpi-ico y"><i class="bi bi-exclamation-triangle"></i></span>
-            <div><small class="lbl">Stock bajo</small><div class="val"><?= (int)($stockBajo ?? 0) ?></div></div>
+            <?php $al = $alertasStock ?? ['agotados' => 0, 'bajo_minimo' => (int)($stockBajo ?? 0)]; ?>
+            <div>
+                <small class="lbl">Agotados · bajo mínimo</small>
+                <div class="val"><span class="text-danger" title="Sin stock"><?= (int)$al['agotados'] ?></span> <span style="color:#94a3b8;font-size:1rem;">·</span> <span style="color:#b45309;" title="Por debajo del mínimo"><?= (int)$al['bajo_minimo'] ?></span></div>
+            </div>
             <div class="foot"><a href="<?= url('/admin/productos?filtro=stock_bajo') ?>">Ver crítica →</a></div>
         </div>
     </div>
@@ -67,7 +71,15 @@ $estCls = static fn(string $e): string => match ($e) {
         <div class="kpi">
             <span class="kpi-ico g"><i class="bi bi-cash-stack"></i></span>
             <div><small class="lbl">Valorización existencias (PVP)</small><div class="val">S/ <?= number_format((float)($valorizacion ?? 0), 2) ?></div></div>
-            <div class="foot text-muted" style="font-size:.72rem;">Calculado a precio de venta al público (PVP)</div>
+            <?php $vc = $valorCosto ?? ['disponible' => false]; ?>
+            <?php if (!empty($vc['disponible'])): ?>
+                <div class="foot text-muted" style="font-size:.72rem;">
+                    A costo: <strong>S/ <?= number_format((float)$vc['total'], 2) ?></strong> · margen potencial S/ <?= number_format((float)$vc['margen'], 2) ?>
+                    <?php if ((int)$vc['sin_costo'] > 0): ?><br><?= (int)$vc['sin_costo'] ?> producto(s) con stock sin costo registrado<?php endif; ?>
+                </div>
+            <?php else: ?>
+                <div class="foot text-muted" style="font-size:.72rem;">Calculado a precio de venta al público (PVP)</div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

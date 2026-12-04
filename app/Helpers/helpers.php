@@ -897,6 +897,53 @@ function whatsappNegocioUrl(string $texto): ?string {
 }
 
 /**
+ * Neutraliza una celda antes de exportarla a CSV (anti CSV / Formula Injection, RF15 y RF21).
+ * Excel y LibreOffice ejecutan como fórmula el texto que empieza con = + - @ (o tabulador / retorno);
+ * se antepone una comilla simple para que se muestre como texto. Los números (por ejemplo -12.50) no se tocan.
+ */
+function csvCeldaSegura(mixed $valor): mixed {
+    if (!is_string($valor) || strlen($valor) < 2 || is_numeric($valor)) { // un '-' suelto no es fórmula
+        return $valor;
+    }
+    return in_array($valor[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $valor : $valor;
+}
+
+/**
+ * Aplica csvCeldaSegura() a toda una fila antes de fputcsv().
+ *
+ * @param array<int|string, mixed> $fila
+ * @return array<int|string, mixed>
+ */
+function csvFilaSegura(array $fila): array {
+    return array_map('csvCeldaSegura', $fila);
+}
+
+/**
+ * RF21: arma el detalle "antes → después" de una edición para la bitácora de auditoría.
+ * Solo incluye los campos que realmente cambiaron (los números se comparan como números: 5 = 5.00).
+ *
+ * @param array<string, mixed> $antes
+ * @param array<string, mixed> $despues
+ * @param array<int, string>   $campos
+ * @return array<string, array{antes: mixed, despues: mixed}>
+ */
+function cambiosAuditoria(array $antes, array $despues, array $campos): array {
+    $cambios = [];
+    foreach ($campos as $campo) {
+        if (!array_key_exists($campo, $despues)) {
+            continue;
+        }
+        $a = $antes[$campo] ?? null;
+        $d = $despues[$campo];
+        $iguales = (is_numeric($a) && is_numeric($d)) ? abs((float)$a - (float)$d) < 0.0001 : (string)$a === (string)$d;
+        if (!$iguales) {
+            $cambios[$campo] = ['antes' => $a, 'despues' => $d];
+        }
+    }
+    return $cambios;
+}
+
+/**
  * Registra una operación sensible en la bitácora de auditoría administrativa (RF32).
  *
  * @param string $modulo Módulo funcional ('reservas', 'pagos', 'canchas', 'productos', 'inventario', 'categorias', 'ventas', 'espacios', 'auth')

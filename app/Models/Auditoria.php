@@ -79,6 +79,68 @@ class Auditoria extends Model
      */
     public function obtenerListado(array $filtros = [], int $limite = 250): array
     {
+        [$sqlWhere, $params] = $this->construirFiltros($filtros);
+        $limiteSeguro = max(1, min(1000, $limite));
+
+        $sql = "SELECT a.*, u.email AS usuario_email, u.rol AS usuario_rol
+                FROM {$this->tabla} a
+                LEFT JOIN usuarios u ON a.usuario_id = u.id
+                {$sqlWhere}
+                ORDER BY a.id DESC
+                LIMIT {$limiteSeguro}";
+
+        return $this->select($sql, $params);
+    }
+
+    /**
+     * RF21: listado paginado en SQL (LIMIT/OFFSET) con el total para la paginación.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{filas: array<int, array<string, mixed>>, total: int}
+     */
+    public function obtenerListadoPaginado(array $filtros, int $pagina, int $porPagina = 50): array
+    {
+        [$sqlWhere, $params] = $this->construirFiltros($filtros);
+        $total = (int)($this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla} a {$sqlWhere}", $params)['total'] ?? 0);
+        $porPagina = max(1, min(200, $porPagina));
+        $offset = (max(1, $pagina) - 1) * $porPagina;
+        $filas = $this->select(
+            "SELECT a.*, u.email AS usuario_email, u.rol AS usuario_rol
+               FROM {$this->tabla} a
+               LEFT JOIN usuarios u ON a.usuario_id = u.id
+               {$sqlWhere}
+              ORDER BY a.id DESC
+              LIMIT {$porPagina} OFFSET {$offset}",
+            $params
+        );
+        return ['filas' => $filas, 'total' => $total];
+    }
+
+    /**
+     * RF21: borra los registros más antiguos que la retención configurada y deja constancia del borrado.
+     * Solo lo usa el script de consola scripts/purgar_auditoria.php.
+     *
+     * @return int Registros borrados
+     */
+    public function purgarAntiguos(int $dias): int
+    {
+        $dias = max(30, $dias); // nunca menos de 30 días, aunque se configure un valor menor
+        $total = (int)($this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla} WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)", [$dias])['total'] ?? 0);
+        if ($total > 0) {
+            $this->execute("DELETE FROM {$this->tabla} WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)", [$dias]);
+            $this->registrar('auditoria', 'purgar', "Retención: se borraron {$total} registros de más de {$dias} días", 'auditoria', null, ['borrados' => $total, 'retencion_dias' => $dias]);
+        }
+        return $total;
+    }
+
+    /**
+     * Condiciones WHERE de los filtros de la bitácora (las usan el listado, la paginación y la exportación).
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private function construirFiltros(array $filtros): array
+    {
         $where = [];
         $params = [];
 
@@ -117,16 +179,7 @@ class Auditoria extends Model
         }
 
         $sqlWhere = !empty($where) ? 'WHERE ' . implode(' AND ', $where) : '';
-        $limiteSeguro = max(1, min(1000, $limite));
-
-        $sql = "SELECT a.*, u.email AS usuario_email, u.rol AS usuario_rol
-                FROM {$this->tabla} a
-                LEFT JOIN usuarios u ON a.usuario_id = u.id
-                {$sqlWhere}
-                ORDER BY a.id DESC
-                LIMIT {$limiteSeguro}";
-
-        return $this->select($sql, $params);
+        return [$sqlWhere, $params];
     }
 
     /**
@@ -172,7 +225,7 @@ class Auditoria extends Model
      * Detecta la dirección IP real del cliente o administrador conectado.
      * Prioriza REMOTE_ADDR para evitar suplantación mediante cabeceras HTTP_X_FORWARDED_FOR falsas.
      */
-    private function obtenerIpCliente(): string
+    public function obtenerIpCliente(): string
     {
         $remote = trim((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
         $proxiesLocales = ['127.0.0.1', '::1'];

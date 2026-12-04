@@ -212,6 +212,11 @@ class ReservaController extends Controller {
                 $this->volverConDatos($canchaId, $post);
                 return;
             }
+            if ($clienteId <= 0) {
+                $st = \App\Config\Database::getConnection()->prepare("SELECT id FROM usuarios WHERE rol='cliente' AND (telefono=? OR nombre=?) ORDER BY id LIMIT 1");
+                $st->execute([$contactoTelefono, $clienteNombre]);
+                $clienteId = (int)$st->fetchColumn();
+            }
 
             if ($clienteId > 0) {
                 $modeloUsuarioTmp = new \App\Models\Usuario();
@@ -505,8 +510,10 @@ class ReservaController extends Controller {
             $filtroAsistencia = '';
         }
 
+        $desde = trim($_GET['desde'] ?? date('Y-m-d', strtotime('-365 days')));
+        $hasta = trim($_GET['hasta'] ?? date('Y-m-d', strtotime('+365 days')));
         $modeloReserva = new Reserva();
-        $todas = $modeloReserva->obtenerTodas();
+        $todas = $modeloReserva->obtenerTodas(true, $desde, $hasta, 200);
 
         // Contadores de los botones (un evento de varias canchas cuenta una vez)
         $conteos = ['hoy' => 0, 'verificar' => 0, 'confirmadas' => 0, 'pendientes' => 0, 'todas' => 0];
@@ -804,8 +811,9 @@ class ReservaController extends Controller {
         $modeloCancha = new Cancha();
         $canchas = $modeloCancha->obtenerTodas();
 
+        $lunes = date('Y-m-d', strtotime($ref . ' -' . (date('N', strtotime($ref)) - 1) . ' days'));
         $modeloReserva = new Reserva();
-        $todas = $modeloReserva->obtenerTodas();
+        $todas = $modeloReserva->obtenerTodas(true, $vista === 'dia' ? $ref : $lunes, $vista === 'dia' ? $ref : date('Y-m-d', strtotime($lunes . ' +6 days')));
 
         $horas = [];
         for ($h = 7; $h <= 23; $h++) {
@@ -1400,6 +1408,7 @@ class ReservaController extends Controller {
 
         $modeloReserva = new Reserva();
         $grupo = $_POST['evento_grupo'] ?? null;
+        $estadoAntes = (string)(($modeloReserva->obtenerPorId($idReserva) ?? [])['estado'] ?? ''); // RF21
         if (!empty($grupo)) {
             $okEstado = $modeloReserva->actualizarEstadoGrupo($grupo, $nuevoEstado);
         } else {
@@ -1423,7 +1432,8 @@ class ReservaController extends Controller {
                 "Actualizó el estado de " . (!empty($grupo) ? "evento {$grupo}" : "reserva #{$idReserva}") . " a '{$nuevoEstado}'" . ($motivoCancelacion !== '' ? " (Motivo: {$motivoCancelacion})" : ''),
                 !empty($grupo) ? 'evento' : 'reserva',
                 !empty($grupo) ? (string)$grupo : $idReserva,
-                ['estado' => $nuevoEstado, 'motivo' => $motivoCancelacion]
+                ['estado' => $nuevoEstado, 'motivo' => $motivoCancelacion,
+                 'cambios' => ['estado' => ['antes' => $estadoAntes, 'despues' => $nuevoEstado]]] // RF21
             );
             $resumenEstado = $modeloReserva->obtenerResumenNotificacion($idReserva, !empty($grupo) ? (string)$grupo : null);
             if ($resumenEstado !== null) {
@@ -1557,6 +1567,15 @@ class ReservaController extends Controller {
         }
 
         $reservaId = (int)$id;
+        $st = \App\Config\Database::getConnection()->prepare("SELECT COUNT(*) FROM auditoria_logs WHERE entidad='reserva' AND entidad_id=? AND accion='reprogramar'");
+        $st->execute([$reservaId]);
+        if ((int)$st->fetchColumn() >= 2) {
+            $err = 'Esta reserva ya fue reprogramada 2 veces. No se permiten más cambios.';
+            if ($this->isAjax()) { $this->json(['ok' => false, 'error' => $err], 400); }
+            sessionFlash('error', $err, 'danger');
+            $this->redirect($_SERVER['HTTP_REFERER'] ?? '/mis-reservas/' . $reservaId);
+            return;
+        }
         $nuevaCanchaId = (int)($_POST['cancha_id'] ?? 0);
         $nuevaFecha = trim((string)($_POST['fecha'] ?? ''));
         $nuevaHoraInicio = trim((string)($_POST['hora_inicio'] ?? ''));
@@ -1633,6 +1652,12 @@ class ReservaController extends Controller {
 
         $reservaId = (int)$id;
         $resultado = trim((string)($_POST['contacto_resultado'] ?? 'contacto_realizado'));
+        $plantillas = [
+            'recordatorio' => 'Recordatorio: su reserva está próxima. Confirme su asistencia.',
+            'verificacion_pendiente' => 'Su comprobante está en revisión. Le avisaremos cuando se confirme.',
+            'reprogramacion' => 'Su reserva fue reprogramada. Revise los nuevos datos.',
+        ];
+        $resultado = $plantillas[$resultado] ?? $resultado;
 
         $admin = currentUser();
         $adminId = $admin ? (int)$admin['id'] : null;

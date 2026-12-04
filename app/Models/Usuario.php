@@ -25,6 +25,93 @@ class Usuario extends Model {
     }
 
     /**
+     * ¿Ya se aplicó la migración 021 (columna usuarios.activo)? Se consulta una vez por petición.
+     */
+    public function soportaActivacion(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW COLUMNS FROM {$this->tabla} LIKE 'activo'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * Listado de usuarios filtrado y paginado en SQL (RF15).
+     *
+     * @param array{q?: string, rol?: string, estado?: string} $filtros
+     * @return array{filas: array<int, array<string, mixed>>, total: int}
+     */
+    public function buscarPaginado(array $filtros, int $pagina, int $porPagina = 20): array {
+        $activacion = $this->soportaActivacion();
+        $where = [];
+        $params = [];
+        $q = trim((string)($filtros['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = '(nombre LIKE ? OR email LIKE ? OR telefono LIKE ?)';
+            $like = '%' . $q . '%';
+            array_push($params, $like, $like, $like);
+        }
+        $rol = (string)($filtros['rol'] ?? '');
+        if (in_array($rol, ['admin', 'cliente'], true)) {
+            $where[] = 'rol = ?';
+            $params[] = $rol;
+        }
+        $estado = (string)($filtros['estado'] ?? '');
+        if ($activacion && in_array($estado, ['activo', 'inactivo'], true)) {
+            $where[] = 'activo = ?';
+            $params[] = $estado === 'activo' ? 1 : 0;
+        }
+        $sqlWhere = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+
+        $total = (int)($this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla}{$sqlWhere}", $params)['total'] ?? 0);
+        $porPagina = max(1, min(100, $porPagina));
+        $offset = (max(1, $pagina) - 1) * $porPagina;
+        $colActivo = $activacion ? 'activo' : '1 AS activo';
+        $filas = $this->select(
+            "SELECT id, nombre, email, telefono, rol, {$colActivo}, google_id, created_at
+             FROM {$this->tabla}{$sqlWhere}
+             ORDER BY id DESC
+             LIMIT {$porPagina} OFFSET {$offset}",
+            $params
+        );
+        return ['filas' => $filas, 'total' => $total];
+    }
+
+    /**
+     * ¿La cuenta está activa? Sin la migración 022 todas las cuentas se consideran activas.
+     */
+    public function estaActivo(int $id): bool {
+        if (!$this->soportaActivacion()) {
+            return true;
+        }
+        $row = $this->selectOne("SELECT activo FROM {$this->tabla} WHERE id = ? LIMIT 1", [$id]);
+        return $row === null || (int)$row['activo'] === 1;
+    }
+
+    /**
+     * Activa o desactiva una cuenta (no borra datos).
+     */
+    public function cambiarActivo(int $id, bool $activo): bool {
+        if (!$this->soportaActivacion()) {
+            return false;
+        }
+        return $this->execute("UPDATE {$this->tabla} SET activo = ?, updated_at = NOW() WHERE id = ?", [$activo ? 1 : 0, $id]);
+    }
+
+    /**
+     * Cantidad de administradores con la cuenta activa (para no dejar el panel sin acceso).
+     */
+    public function contarAdminsActivos(): int {
+        $extra = $this->soportaActivacion() ? ' AND activo = 1' : '';
+        $res = $this->selectOne("SELECT COUNT(*) AS total FROM {$this->tabla} WHERE rol = 'admin'{$extra}");
+        return (int)($res['total'] ?? 0);
+    }
+
+    /**
      * Busca un usuario por su ID primario
      *
      * @param int $id
@@ -75,7 +162,7 @@ class Usuario extends Model {
      * @param string $email
      * @return int Intentos acumulados tras este fallo.
      */
-    public function registrarFallo(string $email): int {
+    public function registrarFallo(string $email, ?string $ip = null): int {
         $max = defined('LOGIN_MAX_INTENTOS') ? (int)LOGIN_MAX_INTENTOS : 5;
         $min = defined('LOGIN_BLOQUEO_MINUTOS') ? (int)LOGIN_BLOQUEO_MINUTOS : 15;
         $email = strtolower(trim($email));
@@ -86,7 +173,74 @@ class Usuario extends Model {
              bloqueado_hasta = IF(intentos >= ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), bloqueado_hasta)",
             [$email, $max, $min]
         );
+        // RF17: registro combinado, se guarda desde qué IP llegó el fallo
+        if ($ip !== null && $this->soportaIntentosIp()) {
+            $this->execute("UPDATE login_intentos SET ultima_ip = ? WHERE email = ?", [mb_substr($ip, 0, 45), $email]);
+        }
         $row = $this->selectOne("SELECT intentos FROM login_intentos WHERE email = ? LIMIT 1", [$email]);
+        return (int)($row['intentos'] ?? 1);
+    }
+
+    /**
+     * ¿Ya se aplicó la migración 023 (intentos por IP)? Se consulta una vez por petición.
+     */
+    public function soportaIntentosIp(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW TABLES LIKE 'login_intentos_ip'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * RF17: ¿esta IP está bloqueada por demasiados fallos (con cualquier correo)?
+     *
+     * @return array<string, mixed>|null Fila de login_intentos_ip si el bloqueo sigue vigente.
+     */
+    public function bloqueoIpVigente(string $ip): ?array {
+        if ($ip === '' || !$this->soportaIntentosIp()) {
+            return null;
+        }
+        $row = $this->selectOne("SELECT intentos, bloqueado_hasta FROM login_intentos_ip WHERE ip = ? LIMIT 1", [$ip]);
+        if (!$row || empty($row['bloqueado_hasta'])) {
+            return null;
+        }
+        if (strtotime((string)$row['bloqueado_hasta']) > time()) {
+            return $row;
+        }
+        $this->execute("DELETE FROM login_intentos_ip WHERE ip = ?", [$ip]); // el bloqueo ya venció
+        return null;
+    }
+
+    /**
+     * RF17: suma un fallo a la IP. Si el primer fallo quedó fuera de la ventana, el contador empieza de nuevo.
+     * Al llegar a LOGIN_MAX_INTENTOS_IP se bloquea solo esa IP por LOGIN_BLOQUEO_MINUTOS.
+     *
+     * @return int Fallos acumulados de la IP dentro de la ventana.
+     */
+    public function registrarFalloIp(string $ip): int {
+        if ($ip === '' || !$this->soportaIntentosIp()) {
+            return 0;
+        }
+        $max = defined('LOGIN_MAX_INTENTOS_IP') ? (int)LOGIN_MAX_INTENTOS_IP : 20;
+        $ventana = defined('LOGIN_VENTANA_IP_MINUTOS') ? (int)LOGIN_VENTANA_IP_MINUTOS : 15;
+        $min = defined('LOGIN_BLOQUEO_MINUTOS') ? (int)LOGIN_BLOQUEO_MINUTOS : 15;
+        $ip = mb_substr($ip, 0, 45);
+        $this->execute(
+            "INSERT INTO login_intentos_ip (ip, intentos, primer_intento, ultimo_intento, bloqueado_hasta)
+             VALUES (?, 1, NOW(), NOW(), NULL)
+             ON DUPLICATE KEY UPDATE
+               intentos = IF(primer_intento < DATE_SUB(NOW(), INTERVAL ? MINUTE), 1, intentos + 1),
+               primer_intento = IF(intentos = 1, NOW(), primer_intento),
+               ultimo_intento = NOW(),
+               bloqueado_hasta = IF(intentos >= ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), bloqueado_hasta)",
+            [$ip, $ventana, $max, $min]
+        );
+        $row = $this->selectOne("SELECT intentos FROM login_intentos_ip WHERE ip = ? LIMIT 1", [$ip]);
         return (int)($row['intentos'] ?? 1);
     }
 
@@ -274,6 +428,84 @@ class Usuario extends Model {
         return $this->execute(
             "UPDATE password_resets SET used_at = NOW() WHERE token_hash = ? AND used_at IS NULL",
             [$tokenHash]
+        );
+    }
+
+    /**
+     * RF19: limpieza de tokens vencidos o ya usados y de pedidos viejos (más de 24 h).
+     * Se ejecuta en cada pedido, así no hace falta una tarea programada.
+     */
+    public function purgarRecuperaciones(): void {
+        $this->execute("DELETE FROM password_resets WHERE expires_at <= NOW() OR used_at IS NOT NULL");
+        if ($this->soportaLimiteRecuperacion()) {
+            $this->execute("DELETE FROM password_reset_solicitudes WHERE created_at < DATE_SUB(NOW(), INTERVAL 1 DAY)");
+        }
+    }
+
+    /**
+     * ¿Ya se aplicó la migración 025 (password_reset_solicitudes)? Se consulta una vez por petición.
+     */
+    public function soportaLimiteRecuperacion(): bool {
+        static $existe = null;
+        if ($existe === null) {
+            try {
+                $existe = $this->selectOne("SHOW TABLES LIKE 'password_reset_solicitudes'") !== null;
+            } catch (\PDOException $e) {
+                $existe = false;
+            }
+        }
+        return $existe;
+    }
+
+    /**
+     * RF19: ¿este pedido supera algún límite? Se cuenta por pedidos (exista o no el correo),
+     * así el mensaje no revela qué correos están registrados.
+     *
+     * @return string|null Motivo para mostrar al usuario, o null si puede pedir el enlace.
+     */
+    public function limiteRecuperacion(string $email, string $ip): ?string {
+        if (!$this->soportaLimiteRecuperacion()) {
+            return null;
+        }
+        $email = strtolower(trim($email));
+        $espera = defined('PASSWORD_RESET_ESPERA_SEGUNDOS') ? (int)PASSWORD_RESET_ESPERA_SEGUNDOS : 60;
+        $maxCorreo = defined('PASSWORD_RESET_MAX_POR_CORREO') ? (int)PASSWORD_RESET_MAX_POR_CORREO : 3;
+        $maxIp = defined('PASSWORD_RESET_MAX_POR_IP') ? (int)PASSWORD_RESET_MAX_POR_IP : 10;
+        $ventana = defined('PASSWORD_RESET_VENTANA_MINUTOS') ? (int)PASSWORD_RESET_VENTANA_MINUTOS : 60;
+
+        $porCorreo = $this->selectOne(
+            "SELECT COUNT(*) AS total, COALESCE(MAX(created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)), 0) AS reciente
+             FROM password_reset_solicitudes WHERE email = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)",
+            [$espera, $email, $ventana]
+        );
+        if ((int)($porCorreo['reciente'] ?? 0) === 1) {
+            return "Ya se pidió un enlace para este correo hace menos de {$espera} segundos. Revisa tu bandeja (y la carpeta de spam) antes de pedir otro.";
+        }
+        if ((int)($porCorreo['total'] ?? 0) >= $maxCorreo) {
+            return "Se alcanzó el máximo de {$maxCorreo} pedidos para este correo. Intenta de nuevo en {$ventana} minutos.";
+        }
+        if ($ip !== '') {
+            $porIp = $this->selectOne(
+                "SELECT COUNT(*) AS total FROM password_reset_solicitudes WHERE ip_address = ? AND created_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)",
+                [$ip, $ventana]
+            );
+            if ((int)($porIp['total'] ?? 0) >= $maxIp) {
+                return "Demasiados pedidos de recuperación desde tu conexión. Intenta de nuevo en {$ventana} minutos.";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * RF19: deja constancia del pedido (para los límites por correo e IP).
+     */
+    public function registrarSolicitudRecuperacion(string $email, string $ip): void {
+        if (!$this->soportaLimiteRecuperacion()) {
+            return;
+        }
+        $this->execute(
+            "INSERT INTO password_reset_solicitudes (email, ip_address, created_at) VALUES (?, ?, NOW())",
+            [mb_substr(strtolower(trim($email)), 0, 100), $ip !== '' ? mb_substr($ip, 0, 45) : null]
         );
     }
 }

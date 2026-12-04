@@ -13,9 +13,20 @@ class NotificacionController extends Controller {
         $m = new Notificacion();
         $uid = (int)$_SESSION['usuario_id'];
         session_write_close(); // ya tenemos el usuario: no bloquear la sesión mientras se consulta
+
+        // RF16: el panel consulta cada 20 s enviando lo último que ya tiene (?ultimo=ID&count=N).
+        // Si nada cambió se responde una carga mínima, sin volver a leer ni enviar la lista.
+        $resumen = $m->resumen($uid);
+        $ultimoCliente = isset($_GET['ultimo']) ? (int)$_GET['ultimo'] : null;
+        $countCliente = isset($_GET['count']) ? (int)$_GET['count'] : null;
+        if ($ultimoCliente === $resumen['ultimo'] && $countCliente === $resumen['no_leidas']) {
+            $this->json(['sin_cambios' => true, 'count' => $resumen['no_leidas'], 'ultimo' => $resumen['ultimo']]);
+        }
+
         $this->json([
-            'count' => $m->contarNoLeidas($uid),
-            'items' => $m->listar($uid, 10)
+            'count'  => $resumen['no_leidas'],
+            'ultimo' => $resumen['ultimo'],
+            'items'  => $m->listar($uid, 10)
         ]);
     }
 

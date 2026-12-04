@@ -61,7 +61,10 @@ $nav = [
     ['key' => 'reportes',   'label' => 'Reportes',   'ico' => 'bi-bar-chart-line', 'href' => url('/admin/reportes'), 'tabs' => []],
     ['key' => 'canchas',    'label' => 'Canchas',    'ico' => 'bi-grid',           'href' => url('/canchas'), 'tabs' => []],
     ['key' => 'usuarios',   'label' => 'Usuarios',   'ico' => 'bi-people',         'href' => url('/admin/usuarios'), 'tabs' => []],
-    ['key' => 'auditoria',  'label' => 'Auditoría',  'ico' => 'bi-shield-check',   'href' => url('/admin/auditoria'), 'tabs' => []],
+    ['key' => 'auditoria',  'label' => 'Auditoría',  'ico' => 'bi-shield-check',   'href' => url('/admin/auditoria'), 'tabs' => [
+        ['key' => 'auditoria', 'label' => 'Bitácora',           'href' => url('/admin/auditoria')],
+        ['key' => 'correos',   'label' => 'Correos al cliente', 'href' => url('/admin/correos')],
+    ]],
 ];
 
 // Pantalla (pestaña) activa según la ruta; el valor que manda la vista ($adminMenu) es el respaldo.
@@ -71,7 +74,7 @@ $tabPorRutaAdm = [
     '/admin/caja' => 'caja', '/admin/pagos' => 'porverificar', '/admin/pago' => 'porverificar',
     '/admin/ventas/pos' => 'pos', '/admin/ventas' => 'ventas',
     '/admin/productos' => 'productos', '/admin/categorias' => 'categorias', '/admin/inventario' => 'inventario',
-    '/admin/reportes' => 'reportes', '/canchas' => 'canchas', '/admin/usuarios' => 'usuarios', '/admin/auditoria' => 'auditoria',
+    '/admin/reportes' => 'reportes', '/canchas' => 'canchas', '/admin/usuarios' => 'usuarios', '/admin/auditoria' => 'auditoria', '/admin/correos' => 'correos',
 ];
 $tabActivaAdm = $adminMenuActivo;
 $mejorLargoAdm = 0;
@@ -419,10 +422,16 @@ foreach ($nav as $itemNav) {
             // una sola conexión larga detenía todas las demás páginas del panel.
             var lastId = null;
             var POLL_MS = 20000;
+            // RF16: se envía lo que ya se tiene; si no hubo cambios el servidor responde solo {sin_cambios:true}
+            var ultimoServidor = null, countServidor = null;
             function fetchList(){
-                fetch(apiList, {credentials:'same-origin'})
+                var url = apiList + (ultimoServidor !== null ? '?ultimo=' + ultimoServidor + '&count=' + countServidor : '');
+                fetch(url, {credentials:'same-origin', cache:'no-store'})
                     .then(function(r){ return r.json(); })
                     .then(function(d){
+                        if(d.sin_cambios){ return; }
+                        ultimoServidor = parseInt(d.ultimo) || 0;
+                        countServidor = parseInt(d.count) || 0;
                         renderCount(d.count); renderList(d.items);
                         var items = d.items || [];
                         var maxId = items.reduce(function(m,n){ return Math.max(m, parseInt(n.id)||0); }, 0);

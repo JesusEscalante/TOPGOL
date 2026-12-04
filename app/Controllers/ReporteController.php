@@ -182,19 +182,19 @@ class ReporteController extends Controller {
                 $rep = $modeloReserva->obtenerReporteReservas($desde, $hasta, $filtros, $incluirDemo);
 
                 // Metadatos
-                fputcsv($out, ['TOP GOL - REPORTE DE RESERVAS DE CANCHAS'], $delimitador);
-                fputcsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
-                fputcsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
-                fputcsv($out, ['Total Reservas:', $rep['total_reservas']], $delimitador);
-                fputcsv($out, ['Solicitudes Únicas (Eventos Agrupados):', $rep['solicitudes_unicas']], $delimitador);
-                fputcsv($out, ['Horas-Cancha Contratadas:', number_format((float)$rep['horas_cancha'], 2)], $delimitador);
-                fputcsv($out, ['Monto Total Contratado (S/):', number_format((float)$rep['total_contratado'], 2)], $delimitador);
-                fputcsv($out, ['Adelantos Cobrados (S/):', number_format((float)$rep['adelantos_verificados'], 2)], $delimitador);
-                fputcsv($out, ['Saldo Pendiente (S/):', number_format((float)$rep['saldo_pendiente_total'], 2)], $delimitador);
-                fputcsv($out, [], $delimitador);
+                $this->filaCsv($out, ['TOP GOL - REPORTE DE RESERVAS DE CANCHAS'], $delimitador);
+                $this->filaCsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
+                $this->filaCsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
+                $this->filaCsv($out, ['Total Reservas:', $rep['total_reservas']], $delimitador);
+                $this->filaCsv($out, ['Solicitudes Únicas (Eventos Agrupados):', $rep['solicitudes_unicas']], $delimitador);
+                $this->filaCsv($out, ['Horas-Cancha Contratadas:', number_format((float)$rep['horas_cancha'], 2)], $delimitador);
+                $this->filaCsv($out, ['Monto Total Contratado (S/):', number_format((float)$rep['total_contratado'], 2)], $delimitador);
+                $this->filaCsv($out, ['Adelantos Cobrados (S/):', number_format((float)$rep['adelantos_verificados'], 2)], $delimitador);
+                $this->filaCsv($out, ['Saldo Pendiente (S/):', number_format((float)$rep['saldo_pendiente_total'], 2)], $delimitador);
+                $this->filaCsv($out, [], $delimitador);
 
                 // Encabezados de tabla detallada
-                fputcsv($out, [
+                $this->filaCsv($out, [
                     'ID Reserva',
                     'Fecha',
                     'Hora Inicio',
@@ -216,7 +216,7 @@ class ReporteController extends Controller {
                 ], $delimitador);
 
                 foreach ($rep['lista'] as $r) {
-                    fputcsv($out, [
+                    $this->filaCsv($out, [
                         $r['id'],
                         $r['fecha'],
                         $r['hora_inicio'],
@@ -244,20 +244,20 @@ class ReporteController extends Controller {
                 $rep = $modeloPago->obtenerReporteIngresos($desde, $hasta, $incluirDemo);
 
                 // Metadatos
-                fputcsv($out, ['TOP GOL - REPORTE DE INGRESOS EFECTIVAMENTE COBRADOS'], $delimitador);
-                fputcsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
-                fputcsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
-                fputcsv($out, ['Total Cobrado (S/):', number_format((float)$rep['total_ingresos'], 2)], $delimitador);
-                fputcsv($out, ['Efectivo (S/):', number_format((float)$rep['total_efectivo'], 2)], $delimitador);
-                fputcsv($out, ['Niubiz POS (S/):', number_format((float)$rep['total_niubiz'], 2)], $delimitador);
-                fputcsv($out, ['Yape Adelantos (S/):', number_format((float)$rep['total_yape'], 2)], $delimitador);
-                fputcsv($out, ['Alquiler Canchas (S/):', number_format((float)$rep['canchas_total'], 2)], $delimitador);
-                fputcsv($out, ['Venta Productos (S/):', number_format((float)$rep['productos_total'], 2)], $delimitador);
-                fputcsv($out, ['Saldos Pendientes por Cobrar (S/):', number_format((float)$rep['saldos_pendientes'], 2)], $delimitador);
-                fputcsv($out, [], $delimitador);
+                $this->filaCsv($out, ['TOP GOL - REPORTE DE INGRESOS EFECTIVAMENTE COBRADOS'], $delimitador);
+                $this->filaCsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
+                $this->filaCsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
+                $this->filaCsv($out, ['Total Cobrado (S/):', number_format((float)$rep['total_ingresos'], 2)], $delimitador);
+                $this->filaCsv($out, ['Efectivo (S/):', number_format((float)$rep['total_efectivo'], 2)], $delimitador);
+                $this->filaCsv($out, ['Niubiz POS (S/):', number_format((float)$rep['total_niubiz'], 2)], $delimitador);
+                $this->filaCsv($out, ['Yape Adelantos (S/):', number_format((float)$rep['total_yape'], 2)], $delimitador);
+                $this->filaCsv($out, ['Alquiler Canchas (S/):', number_format((float)$rep['canchas_total'], 2)], $delimitador);
+                $this->filaCsv($out, ['Venta Productos (S/):', number_format((float)$rep['productos_total'], 2)], $delimitador);
+                $this->filaCsv($out, ['Saldos Pendientes por Cobrar (S/):', number_format((float)$rep['saldos_pendientes'], 2)], $delimitador);
+                $this->filaCsv($out, [], $delimitador);
 
                 // Encabezados
-                fputcsv($out, [
+                $this->filaCsv($out, [
                     'ID',
                     'Fecha y Hora',
                     'Rubro',
@@ -285,7 +285,7 @@ class ReporteController extends Controller {
                         default         => ucfirst((string)$tx['tipo'])
                     };
 
-                    fputcsv($out, [
+                    $this->filaCsv($out, [
                         $tx['id'],
                         $tx['created_at'],
                         ucfirst((string)$tx['rubro']),
@@ -305,20 +305,27 @@ class ReporteController extends Controller {
                 $rep = $modeloVenta->obtenerReporteProductos($desde, $hasta, $incluirDemo);
 
                 // Metadatos
-                fputcsv($out, ['TOP GOL - REPORTE DE VENTAS DE PRODUCTOS E INVENTARIO'], $delimitador);
-                fputcsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
-                fputcsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
-                fputcsv($out, ['Unidades Vendidas:', $rep['total_unidades']], $delimitador);
-                fputcsv($out, ['Ingresos por Ventas (S/):', number_format((float)$rep['total_ingresos'], 2)], $delimitador);
-                fputcsv($out, ['Ticket Promedio (S/):', number_format((float)$rep['ticket_promedio'], 2)], $delimitador);
-                fputcsv($out, ['Valor de Existencias al PVP (S/):', number_format((float)$rep['valor_inventario_pvp'], 2)], $delimitador);
-                fputcsv($out, ['Nota Financiera:', 'Valorizado a Precio de Venta al Público (PVP). No representa costo de adquisición ni margen bruto.'], $delimitador);
-                fputcsv($out, ['Nota Inventario:', 'El stock reportado en la columna \'Stock Actual Vigente (Hoy)\' corresponde a las existencias físicas actuales en catálogo, no al saldo histórico a la fecha consultada. Consulte el Kardex para trazabilidad de existencias pasadas.'], $delimitador);
-                fputcsv($out, [], $delimitador);
+                $this->filaCsv($out, ['TOP GOL - REPORTE DE VENTAS DE PRODUCTOS E INVENTARIO'], $delimitador);
+                $this->filaCsv($out, ['Periodo:', "{$desde} al {$hasta}"], $delimitador);
+                $this->filaCsv($out, ['Filtro Datos:', $incluirDemo ? 'Incluye transacciones de demostración' : 'Solo operaciones comerciales reales'], $delimitador);
+                $this->filaCsv($out, ['Unidades Vendidas:', $rep['total_unidades']], $delimitador);
+                $this->filaCsv($out, ['Ingresos por Ventas (S/):', number_format((float)$rep['total_ingresos'], 2)], $delimitador);
+                $this->filaCsv($out, ['Ticket Promedio (S/):', number_format((float)$rep['ticket_promedio'], 2)], $delimitador);
+                $this->filaCsv($out, ['Valor de Existencias al PVP (S/):', number_format((float)$rep['valor_inventario_pvp'], 2)], $delimitador);
+                if (!empty($rep['valor_costo']['disponible'])) { // RF18
+                    $this->filaCsv($out, ['Valor de Existencias a Costo (S/):', number_format((float)$rep['valor_costo']['total'], 2)], $delimitador);
+                    $this->filaCsv($out, ['Margen Potencial (PVP - Costo) (S/):', number_format((float)$rep['valor_costo']['margen'], 2)], $delimitador);
+                    $this->filaCsv($out, ['Productos con stock sin costo registrado:', (int)$rep['valor_costo']['sin_costo']], $delimitador);
+                }
+                $this->filaCsv($out, ['Productos Agotados:', (int)($rep['conteo_agotados'] ?? 0)], $delimitador);
+                $this->filaCsv($out, ['Productos Bajo Mínimo:', (int)($rep['conteo_bajo_minimo'] ?? 0)], $delimitador);
+                $this->filaCsv($out, ['Nota Financiera:', 'Valorizado a Precio de Venta al Público (PVP). No representa costo de adquisición ni margen bruto.'], $delimitador);
+                $this->filaCsv($out, ['Nota Inventario:', 'El stock reportado en la columna \'Stock Actual Vigente (Hoy)\' corresponde a las existencias físicas actuales en catálogo, no al saldo histórico a la fecha consultada. Consulte el Kardex para trazabilidad de existencias pasadas.'], $delimitador);
+                $this->filaCsv($out, [], $delimitador);
 
                 // Ranking de productos
-                fputcsv($out, ['1. RANKING DE PRODUCTOS MÁS VENDIDOS'], $delimitador);
-                fputcsv($out, [
+                $this->filaCsv($out, ['1. RANKING DE PRODUCTOS MÁS VENDIDOS'], $delimitador);
+                $this->filaCsv($out, [
                     'ID Producto',
                     'Nombre Producto',
                     'Categoría',
@@ -337,7 +344,7 @@ class ReporteController extends Controller {
                     $min = (int)$prod['stock_minimo'];
                     $stkEstado = $stk === 0 ? 'AGOTADO' : ($stk <= $min ? 'STOCK BAJO' : 'NORMAL');
 
-                    fputcsv($out, [
+                    $this->filaCsv($out, [
                         $prod['id'],
                         $prod['nombre'],
                         $prod['categoria_nombre'],
@@ -353,9 +360,9 @@ class ReporteController extends Controller {
                 }
 
                 // Ventas por Categoría
-                fputcsv($out, [], $delimitador);
-                fputcsv($out, ['2. VENTAS CONSOLIDADAS POR CATEGORÍA'], $delimitador);
-                fputcsv($out, [
+                $this->filaCsv($out, [], $delimitador);
+                $this->filaCsv($out, ['2. VENTAS CONSOLIDADAS POR CATEGORÍA'], $delimitador);
+                $this->filaCsv($out, [
                     'Categoría',
                     'Unidades Vendidas',
                     'Total Ingresos (S/)',
@@ -363,7 +370,7 @@ class ReporteController extends Controller {
                 ], $delimitador);
 
                 foreach ($rep['por_categoria'] as $cat) {
-                    fputcsv($out, [
+                    $this->filaCsv($out, [
                         $cat['categoria_nombre'],
                         $cat['unidades_vendidas'],
                         number_format((float)$cat['total_ingresos'], 2),
@@ -375,5 +382,15 @@ class ReporteController extends Controller {
 
         fclose($out);
         exit;
+    }
+
+    /**
+     * Escribe una fila del CSV con las celdas neutralizadas (anti CSV Injection, RF15).
+     *
+     * @param resource $out
+     * @param array<int|string, mixed> $fila
+     */
+    private function filaCsv($out, array $fila, string $delimitador = ','): void {
+        fputcsv($out, csvFilaSegura($fila), $delimitador);
     }
 }

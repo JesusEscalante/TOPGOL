@@ -116,8 +116,11 @@ class CategoriaController extends Controller {
 
         $idCat = (int)$id;
         $modelo = new Categoria();
+        $antesCat = $modelo->obtenerPorId($idCat) ?? [];
         $modelo->toggleActivo($idCat);
-        auditar('categorias', 'cambiar_estado', "Alternó el estado activo de la categoría #{$idCat}", 'categoria', $idCat);
+        $despuesCat = $modelo->obtenerPorId($idCat) ?? [];
+        auditar('categorias', 'cambiar_estado', "Alternó el estado activo de la categoría #{$idCat}", 'categoria', $idCat,
+            ['cambios' => cambiosAuditoria($antesCat, $despuesCat, ['activo'])]); // RF21
 
         sessionFlash('success', 'Estado de categoría actualizado.', 'success');
         $this->redirect('/admin/categorias');

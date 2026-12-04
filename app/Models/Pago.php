@@ -18,7 +18,7 @@ class Pago extends Model {
 
     public const METODOS_VALIDOS = ['yape', 'efectivo', 'niubiz'];
     public const TIPOS_VALIDOS = ['adelanto', 'saldo', 'completo'];
-    public const ESTADOS_VALIDOS = ['pendiente', 'en_revision', 'verificado', 'rechazado'];
+    public const ESTADOS_VALIDOS = ['pendiente', 'en_revision', 'verificado', 'rechazado', 'anulado'];
 
     /**
      * Registra un nuevo movimiento de pago
@@ -466,6 +466,26 @@ class Pago extends Model {
      * @param bool $incluirDemo
      * @return array<string, mixed>
      */
+    /** Anula un cobro conservando el original y asentando el contra-asiento negativo. */
+    public function anularCobro(int $id, int $adminId): array {
+        $this->beginTransaction();
+        try {
+            $p = $this->selectOne("SELECT * FROM {$this->tabla} WHERE id=? FOR UPDATE", [$id]);
+            if (!$p || $p['estado'] !== 'verificado') {
+                $this->rollBack();
+                return ['ok' => false, 'error' => 'El cobro no existe o ya está anulado.'];
+            }
+            $this->query("UPDATE {$this->tabla} SET estado='anulado', updated_at=NOW() WHERE id=?", [$id]);
+            $this->query("INSERT INTO {$this->tabla} (reserva_id, tipo, monto, metodo_pago, estado, registrado_por, notas, created_at, updated_at) VALUES (?, ?, ?, ?, 'anulado', ?, ?, NOW(), NOW())",
+                [$p['reserva_id'], $p['tipo'], -abs((float)$p['monto']), $p['metodo_pago'], $adminId, "Anulación del cobro #{$id}"]);
+            $this->commit();
+            return ['ok' => true, 'mensaje' => "Cobro #{$id} anulado; el historial se conserva."];
+        } catch (\Throwable $e) {
+            $this->rollBack();
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
     public function obtenerResumenCaja(string $fecha, bool $incluirDemo = false): array {
         $demoPagos = $incluirDemo ? '' : ' AND es_demo = 0';
         $demoVentas = $incluirDemo ? '' : ' AND es_demo = 0';
