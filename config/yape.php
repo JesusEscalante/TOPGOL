@@ -15,7 +15,7 @@ declare(strict_types=1);
  *            'assets/img/pagos/yape-qr.png' (el archivo debe existir)
  */
 return [
-    'numero'  => '',
-    'titular' => '',
-    'qr'      => '',
+    'numero'  => '999 999 999',
+    'titular' => 'Encargado TOP GOL',
+    'qr'      => 'assets/img/yape-qr.png',
 ];

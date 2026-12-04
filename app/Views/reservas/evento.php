@@ -40,9 +40,13 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
             <ul class="mb-0 mt-1" id="formAlertList"></ul>
         </div>
 
+        <div class="row g-4">
+            <!-- Columna izquierda -->
+            <div class="col-lg-7">
+
         <!-- Fecha del evento -->
         <div class="pago-card mb-3">
-            <div class="pago-card-title">Fecha y horario del evento</div>
+            <h2 class="pago-h2 mb-3">Fecha y horario del evento</h2>
             <div class="row g-3">
                 <div class="col-md-4">
                     <label for="fecha" class="form-label fw-semibold small">Fecha <span class="text-danger">*</span></label>
@@ -85,15 +89,22 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
                     <input type="text" class="form-control" id="cliente_nombre" name="cliente_nombre" placeholder="Ej: Juan Pérez" value="<?= htmlspecialchars((string)($old['cliente_nombre'] ?? '')) ?>" required>
                     <input type="hidden" id="cliente_id" name="cliente_id" value="0">
                 </div>
-                                <div class="col-md-6">
+                <?php endif; ?>
+                <?php
+                $telEventoPre = (string)($old['contacto_telefono'] ?? '');
+                if ($telEventoPre === '' && !$esAdminView) {
+                    $telEventoPre = (string)($_SESSION['usuario_telefono'] ?? '');
+                }
+                $telEventoPre = preg_replace('/^\+51\s*/', '', $telEventoPre);
+                ?>
+                <div class="<?= $esAdminView ? 'col-md-6' : 'col-md-6' ?>">
                     <label for="contacto_telefono" class="form-label fw-semibold small">Número de contacto (celular / WhatsApp) <span class="text-danger">*</span></label>
                     <div class="input-group">
                         <span class="input-group-text" style="background:#f8fafc; font-weight:700; color:#334155; border-color:#e2e8f0;">+51</span>
-                        <input type="tel" class="form-control" id="contacto_telefono" name="contacto_telefono" placeholder="9XX XXX XXX" value="<?= htmlspecialchars((string)preg_replace('/^\+51\s*/', '', (string)($old['contacto_telefono'] ?? ''))) ?>" required>
+                        <input type="tel" class="form-control" id="contacto_telefono" name="contacto_telefono" placeholder="9XX XXX XXX" value="<?= htmlspecialchars((string)$telEventoPre) ?>" required>
                     </div>
                     <div class="invalid-feedback">Ingresa tu celular / WhatsApp.</div>
                 </div>
-                <?php endif; ?>
                 <div class="col-12">
                     <label for="observaciones" class="form-label fw-semibold small">Observaciones (opcional)</label>
                     <input type="text" class="form-control" id="observaciones" name="observaciones" placeholder="Ej: Campeonato inter-áreas, traer árbitro..." value="<?= htmlspecialchars((string)($old['observaciones'] ?? '')) ?>">
@@ -205,10 +216,6 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
             </div>
         </div>
 
-        <?php if (!$esAdminView): ?>
-        <?php require __DIR__ . '/_tolerancia.php'; ?>
-        <?php endif; ?>
-
         <!-- Comprobante -->
         <div class="pago-card mb-3 <?= $esAdminView ? 'd-none' : '' ?>" id="seccionComprobante" style="<?= $esAdminView ? 'display:none;' : '' ?>">
             <h2 class="pago-h2">Sube tu comprobante <span class="text-danger">*</span></h2>
@@ -222,25 +229,6 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
             </label>
             <div class="dz-formats">Formatos soportados: JPG, PNG, PDF (Máx. 5MB)</div>
             <div class="invalid-feedback d-none" id="fileError">Archivo no válido.</div>
-        </div>
-
-        <!-- Resumen -->
-        <div class="pago-card mb-3">
-            <h2 class="pago-h2">Resumen del evento</h2>
-            <div id="resumenLista" class="small text-muted mb-2">Selecciona al menos una cancha.</div>
-            <div class="resumen-pago">
-                <div class="rp-title">Detalle de pago</div>
-                <div class="rp-row"><span>Total del evento</span><strong id="resTotal">S/ 0</strong></div>
-                <div class="rp-row verde"><span id="resAdelantoLbl">Adelanto requerido (hoy)</span><strong id="resAdelanto">S/ 0</strong></div>
-                <div class="rp-row saldo"><span>Saldo pendiente</span><strong id="resSaldo">S/ 0</strong></div>
-                <div class="rp-row" style="font-size:.7rem; color:#7c8aa0;"><span>Canchas</span><strong id="resCanchas">0</strong></div>
-            </div>
-            <?php if (!$esAdminView): ?><?php require __DIR__ . '/_tolerancia.php'; ?><?php endif; ?>
-            <div class="resumen-alerta mt-3">
-                <span class="ra-ico"><i class="bi bi-clock-history"></i></span>
-                <span><strong id="resAlertaTitle">Revisión de Pago</strong><small id="resAlertaText">Tu reserva se confirma cuando se verifique tu comprobante.</small></span>
-            </div>
-            <?php if (!$esAdminView): ?><?php require __DIR__ . '/_verificacion.php'; ?><?php endif; ?>
         </div>
 
         <?php if (!$esAdminView): ?>
@@ -260,13 +248,38 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
         <?php endif; ?>
 
         <button type="submit" class="btn-enviar"> <i class="bi bi-send me-2"></i> Reservar evento</button>
+            </div>
+
+            <!-- Columna derecha (Resumen) -->
+            <div class="col-lg-5">
+                <div style="position:sticky; top:84px;">
+                    <h2 class="resumen-h2">Resumen del evento</h2>
+                    <div class="resumen-card">
+                        <div id="resumenLista" class="small text-muted mb-2">Selecciona al menos una cancha.</div>
+                        <div class="resumen-pago">
+                            <div class="rp-title">Detalle de pago</div>
+                            <div class="rp-row"><span>Total del evento</span><strong id="resTotal">S/ 0</strong></div>
+                            <div class="rp-row verde"><span id="resAdelantoLbl">Adelanto requerido (hoy)</span><strong id="resAdelanto">S/ 0</strong></div>
+                            <div class="rp-row saldo"><span>Saldo pendiente</span><strong id="resSaldo">S/ 0</strong></div>
+                            <div class="rp-row" style="font-size:.7rem; color:#7c8aa0;"><span>Canchas</span><strong id="resCanchas">0</strong></div>
+                        </div>
+                        <?php if (!$esAdminView): ?><?php require __DIR__ . '/_tolerancia.php'; ?><?php endif; ?>
+                        <div class="resumen-alerta mt-3">
+                            <span class="ra-ico"><i class="bi bi-clock-history"></i></span>
+                            <span><strong id="resAlertaTitle">Revisión de Pago</strong><small id="resAlertaText">Tu reserva se confirma cuando se verifique tu comprobante.</small></span>
+                        </div>
+                        <?php if (!$esAdminView): ?><?php require __DIR__ . '/_verificacion.php'; ?><?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
     </form>
 </div>
 
 <style>
 .pago-page { background:#f6f9fb; border-radius:12px; }
 .pago-h1 { font-size:1.8rem; font-weight:800; color:#101c33; margin:0; }
-.pago-sub { color:#7c8aa0; margin:4px 0 0; font-size:.85rem; }
+.pago-sub { color:#475569; margin:4px 0 0; font-size:.88rem; }
 .stepper { display:flex; align-items:flex-start; gap:8px; margin:6px 0 18px; }
 .step { display:flex; align-items:center; gap:8px; }
 .step .dot { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; background:#e5e9ef; color:#8a97a8; flex-shrink:0; }
@@ -279,7 +292,7 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
 .stepper .line.done { background:#22c55e; }
 .pago-card { background:#fff; border:1px solid #e8eef4; border-radius:12px; padding:18px; box-shadow:0 1px 2px rgba(16,28,51,.04); }
 .pago-h2 { font-size:1.05rem; font-weight:800; color:#101c33; margin-bottom:2px; }
-.pago-text { color:#7c8aa0; font-size:.85rem; margin-bottom:12px; }
+.pago-text { color:#475569; font-size:.86rem; margin-bottom:12px; }
 .metodo-btn { width:100%; display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; border:1.5px solid #e2e8f0; background:#fff; font-weight:700; color:#101c33; transition:all .15s; }
 .metodo-btn.active { background:#effaf1; border-color:#22c55e; }
 .yape-logo { background:#742284; color:#fff; font-style:italic; font-weight:800; border-radius:8px; padding:6px 10px; font-size:.85rem; }
@@ -304,6 +317,8 @@ $oldCanchas = array_map('intval', (array)($old['canchas_ids'] ?? []));
 .dz-file { margin-top:8px; font-size:.8rem; background:#e9f7ee; color:#166534; border-radius:8px; padding:6px 10px; }
 .btn-enviar { width:100%; background:#0d7a33; color:#fff; border:none; border-radius:10px; padding:13px; font-weight:800; font-size:1rem; }
 .btn-enviar:hover { background:#0a6129; color:#fff; }
+.resumen-h2 { font-size:1.1rem; font-weight:800; color:#101c33; margin-bottom:10px; }
+.resumen-card { background:#fff; border:1px solid #e8eef4; border-radius:14px; padding:16px; box-shadow:0 2px 8px rgba(16,28,51,.05); }
 .resumen-pago { background:#f4f7fb; border-radius:10px; margin:8px 0; padding:12px 14px; font-size:.85rem; }
 .rp-title { font-weight:800; margin-bottom:6px; color:#101c33; }
 .rp-row { display:flex; justify-content:space-between; padding:3px 0; color:#33415c; }

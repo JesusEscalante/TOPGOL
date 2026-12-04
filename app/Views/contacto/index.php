@@ -96,8 +96,22 @@
 
             <!-- Mapa -->
             <div class="panel mt-3" style="background:#fff; border-radius:14px; padding:12px; box-shadow:0 1px 3px rgba(16,28,51,.07);">
-                <div style="border-radius:10px; overflow:hidden; height:260px; background:#e2e8f0; display:flex; align-items:center; justify-content:center; color:#94a3b8;">
-                    <i class="bi bi-map" style="font-size:2rem; margin-right:10px;"></i> Mapa en construcción (Ubicación por confirmar)
+                <div style="border-radius:10px; overflow:hidden; height:280px; background:#e2e8f0;">
+                    <iframe
+                        title="Ubicación TOP GOL"
+                        src="https://maps.google.com/maps?q=-18.01478290933734,-70.26133892454176&hl=es&z=17&output=embed"
+                        width="100%"
+                        height="280"
+                        style="border:0; display:block;"
+                        allowfullscreen=""
+                        loading="lazy"
+                        referrerpolicy="no-referrer-when-downgrade"></iframe>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2 px-1">
+                    <small class="text-muted"><i class="bi bi-geo-alt-fill text-success me-1"></i>Complejo TOP GOL</small>
+                    <a href="https://www.google.com/maps/search/?api=1&query=-18.01478290933734,-70.26133892454176" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success fw-semibold" style="border-radius:8px;">
+                        <i class="bi bi-sign-turn-right me-1"></i> Cómo llegar
+                    </a>
                 </div>
             </div>
         </div>

@@ -14,7 +14,7 @@ $hayDatos = $yape['numero'] !== '' || $yape['titular'] !== '';
     <div class="col-md-5 text-center">
         <div class="qr-title">Escanea el código QR con Yape</div>
         <div class="qr-wrap">
-            <img src="<?= htmlspecialchars($yape['qr_url']) ?>" alt="QR Yape Top Gol" width="180" height="180">
+            <img src="<?= htmlspecialchars($yape['qr_url']) ?>" alt="QR Yape Top Gol" width="auto" height="auto" class="img-fluid">
         </div>
     </div>
 <?php endif; ?>
